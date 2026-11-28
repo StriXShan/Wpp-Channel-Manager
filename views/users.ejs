@@ -48,6 +48,15 @@
               <button class="link"><%= u.role === 'admin' ? 'Pasar a contenidos' : 'Hacer administrador' %></button>
             </form>
             <form method="post" action="/users/<%= u.id %>/delete" onsubmit="return confirm('¿Borrar este usuario?')"><button class="link danger">Borrar</button></form>
+            <% if (user.superadmin && u.role === 'admin' && !u.superadmin) { %>
+              <details>
+                <summary>Hacer superadmin de respaldo</summary>
+                <form method="post" action="/users/<%= u.id %>/superadmin" class="row">
+                  <input name="password" type="password" required placeholder="Tu contraseña, para confirmar" autocomplete="current-password">
+                  <button>Confirmar</button>
+                </form>
+              </details>
+            <% } %>
           <% } %>
           <% } %>
         </td>

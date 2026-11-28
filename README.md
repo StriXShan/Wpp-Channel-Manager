@@ -71,6 +71,27 @@ Para vender el panel a otras personas, cada cliente es una **cuenta** separada:
 
 La renovación es manual: el cobro se arregla por fuera del panel.
 
+## Si te roban el usuario
+
+Para no perder el control del servicio aunque alguien consiga tu contraseña:
+
+1. **Dos pasos sí o sí.** En *Mi cuenta*, activá la verificación en dos pasos. Al activarla aparecen 10 códigos de respaldo: guardalos fuera de la compu (en papel o en un gestor de contraseñas). Cada uno sirve una vez para entrar si perdés el celular. El panel le avisa al superadmin mientras no los tenga activados.
+2. **Un superadmin de respaldo.** En *Usuarios*, a otro administrador de la cuenta principal le das "Hacer superadmin de respaldo" (pide tu contraseña). Desde el panel, un superadmin no puede borrar ni tocar a otro, así que un intruso tampoco puede sacar al de respaldo.
+3. **Mirá quién entró.** En *Mi cuenta* están los últimos ingresos con la IP y el botón "Cerrar sesión en todos los otros dispositivos". En *Clientes → Registro de actividad* quedan los ingresos, los intentos fallidos y cada cambio en clientes, planes y usuarios.
+4. **Recuperación desde el servidor (la llave maestra).** El que tiene acceso SSH al VPS siempre recupera el control, aunque el intruso haya cambiado la contraseña y los dos pasos:
+
+   ```bash
+   cd /opt/wcm
+   sudo -u wcm DATA_DIR=/var/lib/wcm node --disable-warning=ExperimentalWarning scripts/recover.js            # lista los superadmins
+   sudo -u wcm DATA_DIR=/var/lib/wcm node --disable-warning=ExperimentalWarning scripts/recover.js jefe --solo
+   ```
+
+   Esto le pone una contraseña nueva a `jefe` (la muestra en pantalla), le saca los dos pasos, lo deja como superadmin, cierra todas las sesiones de la cuenta principal y, con `--solo`, le saca el superadmin a cualquier otro. Si el usuario no existe, lo crea. Los clientes no se enteran: sus sesiones siguen abiertas. Después entrá, cambiá la contraseña, activá los dos pasos y revisá el registro de actividad. Si el login dice "demasiados intentos", reiniciá con `systemctl restart wcm`. En una compu (sin VPS) es lo mismo desde la carpeta del panel: `npm run recover -- jefe`.
+
+   Por eso el acceso SSH al VPS tiene que estar bien cuidado: con llave y no con contraseña, y con la llave solo en tus equipos.
+
+Los intentos de login ya tenían límite: 5 fallidos por usuario e IP bloquean 15 minutos.
+
 ## Seguridad
 
 La carpeta `data/whatsapp` contiene las sesiones de los números: quien la tenga puede publicar como ellos. Tratala como una contraseña.

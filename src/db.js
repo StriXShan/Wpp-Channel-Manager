@@ -108,6 +108,12 @@ function migrateAccounts(db) {
     if (!cols('accounts').includes(col)) db.exec(`ALTER TABLE accounts ADD COLUMN ${col} ${type}`);
   }
   db.exec('CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT NOT NULL)');
+  db.exec(`CREATE TABLE IF NOT EXISTS audit (
+    id INTEGER PRIMARY KEY, at INTEGER NOT NULL, user_id INTEGER, username TEXT, ip TEXT, action TEXT NOT NULL, detail TEXT NOT NULL DEFAULT ''
+  )`);
+  db.exec(`CREATE TABLE IF NOT EXISTS backup_codes (
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE, code_hash TEXT NOT NULL, PRIMARY KEY (user_id, code_hash)
+  )`);
   // Planes modelo que el superadmin arma para no cargar los precios cada vez.
   // Al asignarlo, los valores se copian al cliente: cambiar un plan modelo no
   // cambia lo que ya paga cada uno.

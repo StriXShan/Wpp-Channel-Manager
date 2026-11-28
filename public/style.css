@@ -157,3 +157,4 @@ code { background: var(--bg); padding: 1px 6px; border-radius: 6px; font-size: .
 .stats .card { margin: 0; }
 .stat { display: flex; flex-direction: column; gap: 2px; }
 .stat strong { font-size: 1.6rem; }
+.codes { display: grid; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: 4px 16px; padding-left: 18px; margin: 8px 0 0; }
