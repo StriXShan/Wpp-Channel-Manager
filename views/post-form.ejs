@@ -33,6 +33,11 @@
       <% } %>
     </label>
 
+    <label class="only-poll">Texto de la imagen (opcional)
+      <textarea name="image_caption" rows="2" id="caption-input"><%= post.image_caption || '' %></textarea>
+      <span class="muted">Va al pie de la imagen, arriba de la encuesta. Si no hay imagen, no se usa.</span>
+    </label>
+
     <label><span class="label-text" data-text="Texto" data-image="Texto al pie (opcional)" data-poll="Pregunta">Texto</span>
       <textarea name="text" rows="6" id="text-input"><%= post.text %></textarea>
       <span class="muted only-text">Formato de WhatsApp: *negrita*, _cursiva_, ~tachado~.</span>
@@ -68,6 +73,7 @@
     <div class="phone">
       <div class="bubble">
         <img id="pv-image" alt=""<% if (post.image_path) { %> src="/uploads/<%= post.image_path %>"<% } %>>
+        <div id="pv-caption"></div>
         <div id="pv-text"></div>
         <ul id="pv-poll" class="poll"></ul>
       </div>

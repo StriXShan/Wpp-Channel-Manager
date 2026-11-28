@@ -11,7 +11,7 @@ export function buildMessages(post, uploadsDir) {
   if (post.type === 'poll') {
     const values = JSON.parse(post.poll_options || '[]');
     const quiz = post.poll_correct !== null && post.poll_correct !== undefined;
-    const steps = post.image_path ? [img(undefined)] : [];
+    const steps = post.image_path ? [img(post.image_caption || undefined)] : [];
     steps.push({
       kind: 'poll',
       label: quiz ? 'el cuestionario' : 'la encuesta',

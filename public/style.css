@@ -108,6 +108,8 @@ button.link.danger { color: var(--danger); }
 .bubble { background: var(--bubble); border-radius: 10px; padding: 6px 8px 8px; box-shadow: 0 1px 1px rgba(0,0,0,.12); overflow-wrap: anywhere; }
 .bubble img { display: block; width: 100%; border-radius: 6px; margin-bottom: 6px; }
 .bubble img[hidden] { display: none; }
+#pv-caption { padding-bottom: 6px; margin-bottom: 6px; border-bottom: 1px solid var(--line); }
+#pv-caption[hidden] { display: none; }
 .poll-question { font-weight: 600; }
 .link-card { display: flex; gap: 24px; align-items: center; flex-wrap: wrap; }
 .qr-box { width: 300px; height: 300px; max-width: 100%; display: grid; place-items: center; background: #fff; border-radius: 12px; border: 1px solid var(--line); }

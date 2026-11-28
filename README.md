@@ -10,7 +10,7 @@ Panel web para programar publicaciones en canales de WhatsApp. Se vinculan uno o
 
 - **Números:** vincular varios WhatsApp, cada uno con su QR. La sesión queda guardada y se reconecta sola al reiniciar.
 - **Canales:** se agregan pegando el link del canal (`https://whatsapp.com/channel/…`). El número tiene que ser administrador.
-- **Publicaciones:** texto (con formato de WhatsApp), imagen con texto al pie, o encuesta (2 a 12 opciones, una o varias respuestas). La encuesta puede llevar una imagen arriba (se publican seguidas) y puede ser un **cuestionario** con respuesta correcta. Vista previa mientras se escribe.
+- **Publicaciones:** texto (con formato de WhatsApp), imagen con texto al pie, o encuesta (2 a 12 opciones, una o varias respuestas). La encuesta puede llevar una imagen arriba, con texto al pie opcional (se publican seguidas), y puede ser un **cuestionario** con respuesta correcta. Vista previa mientras se escribe.
 - **Programación:** a la hora elegida se publica sola. Botón "Publicar ahora" para probar.
 - **Próximas, Historial y Biblioteca:** agenda por día, lo publicado o fallido con el motivo, y todo lo cargado con buscador. Cualquier publicación se puede duplicar para reusarla.
 - **Usuarios:** rol *Contenidos* (carga y ve sus publicaciones) y rol *Administrador* (ve las de todos, maneja números, canales y usuarios). Nadie puede registrarse solo: el primer administrador se crea con el código de instalación y las demás cuentas, y sus roles, las crea y cambia un administrador.

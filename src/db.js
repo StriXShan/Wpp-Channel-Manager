@@ -60,6 +60,8 @@ export function openDb(dbPath) {
   const postCols = db.prepare('PRAGMA table_info(posts)').all().map((c) => c.name);
   // Índice de la opción correcta cuando la encuesta es un cuestionario.
   if (!postCols.includes('poll_correct')) db.exec('ALTER TABLE posts ADD COLUMN poll_correct INTEGER');
+  // Texto opcional al pie de la imagen que va arriba de una encuesta.
+  if (!postCols.includes('image_caption')) db.exec('ALTER TABLE posts ADD COLUMN image_caption TEXT');
   // Si el proceso se cortó en medio de un envío no sabemos si salió: se marca
   // como fallida para que alguien revise el canal antes de reintentar.
   db.prepare(

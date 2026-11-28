@@ -292,8 +292,8 @@ export function createApp({ db, wa, config }) {
       args.push(Number(req.query.channel));
     }
     if (q) {
-      where.push('p.text LIKE ?');
-      args.push(`%${q}%`);
+      where.push("(p.text LIKE ? OR COALESCE(p.image_caption, '') LIKE ?)");
+      args.push(`%${q}%`, `%${q}%`);
     }
     const order = view === 'upcoming' ? 'p.scheduled_at ASC' : 'COALESCE(p.sent_at, p.scheduled_at) DESC';
     const posts = db
@@ -325,7 +325,7 @@ export function createApp({ db, wa, config }) {
   });
 
   const emptyPost = () => ({
-    id: null, channel_id: '', type: 'text', text: '', image_path: null, poll_values: ['', ''], poll_multi: 0,
+    id: null, channel_id: '', type: 'text', text: '', image_path: null, image_caption: '', poll_values: ['', ''], poll_multi: 0,
     scheduled_at: null,
   });
 
@@ -360,12 +360,15 @@ export function createApp({ db, wa, config }) {
       type,
       text,
       image_path: type === 'image' || type === 'poll' ? imagePath : null,
+      image_caption: null,
       poll_options: type === 'poll' ? JSON.stringify(pollValues) : null,
       poll_values: pollValues.length ? pollValues : ['', ''],
       poll_multi: type === 'poll' && b.poll_multi && b.poll_kind !== 'quiz' ? 1 : 0,
       poll_correct: null,
       scheduled_at: Number.isNaN(when) ? null : when,
     };
+
+    if (type === 'poll' && post.image_path) post.image_caption = String(b.image_caption || '').trim() || null;
 
     let error = null;
     if (!channel) error = 'Elegí un canal.';
@@ -410,9 +413,9 @@ export function createApp({ db, wa, config }) {
     if (error) return res.status(400).render('post-form', { post, channels: channelOptions(), error, duplicated: false });
     const now = Date.now();
     db.prepare(
-      `INSERT INTO posts (channel_id, type, text, image_path, poll_options, poll_multi, poll_correct, scheduled_at, status, created_by, created_at, updated_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'scheduled', ?, ?, ?)`
-    ).run(post.channel_id, post.type, post.text, post.image_path, post.poll_options, post.poll_multi, post.poll_correct, post.scheduled_at, req.user.id, now, now);
+      `INSERT INTO posts (channel_id, type, text, image_path, image_caption, poll_options, poll_multi, poll_correct, scheduled_at, status, created_by, created_at, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'scheduled', ?, ?, ?)`
+    ).run(post.channel_id, post.type, post.text, post.image_path, post.image_caption, post.poll_options, post.poll_multi, post.poll_correct, post.scheduled_at, req.user.id, now, now);
     back(res, '/posts', publishNow(req.body) ? 'Publicación enviada a la cola. Sale en unos segundos.' : 'Publicación programada.');
   });
 
@@ -443,9 +446,9 @@ export function createApp({ db, wa, config }) {
     const { post, error } = readPostForm(req, existing);
     if (error) return res.status(400).render('post-form', { post, channels: channelOptions(), error, duplicated: false });
     const r = db.prepare(
-      `UPDATE posts SET channel_id = ?, type = ?, text = ?, image_path = ?, poll_options = ?, poll_multi = ?, poll_correct = ?,
+      `UPDATE posts SET channel_id = ?, type = ?, text = ?, image_path = ?, image_caption = ?, poll_options = ?, poll_multi = ?, poll_correct = ?,
        scheduled_at = ?, status = 'scheduled', error = NULL, updated_at = ? WHERE id = ? AND status IN ('scheduled', 'failed', 'cancelled')`
-    ).run(post.channel_id, post.type, post.text, post.image_path, post.poll_options, post.poll_multi, post.poll_correct, post.scheduled_at, Date.now(), existing.id);
+    ).run(post.channel_id, post.type, post.text, post.image_path, post.image_caption, post.poll_options, post.poll_multi, post.poll_correct, post.scheduled_at, Date.now(), existing.id);
     if (r.changes === 0) return back(res, '/posts', 'No se guardó: la publicación se empezó a enviar recién.', true);
     back(res, '/posts', 'Cambios guardados.');
   });

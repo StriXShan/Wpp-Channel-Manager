@@ -75,6 +75,8 @@ test('arma los pasos de imagen, encuesta, encuesta con imagen y cuestionario', (
     { kind: 'image', filePath: path.join('/up', 'b.jpg'), caption: undefined },
     { kind: 'poll', name: '¿Cuál?', values: ['A', 'B'], multi: true, correctIndex: null },
   ]);
+  const captioned = strip({ type: 'poll', text: '¿Cuál?', image_path: 'c.jpg', image_caption: 'Mirá esto', poll_options: '["A","B"]', poll_multi: 0, poll_correct: null });
+  assert.equal(captioned[0].caption, 'Mirá esto');
   const [quiz] = buildMessages({ type: 'poll', text: '2+2', poll_options: '["3","4"]', poll_correct: 1 }, '/up');
   assert.equal(quiz.label, 'el cuestionario');
   assert.equal(quiz.correctIndex, 1);

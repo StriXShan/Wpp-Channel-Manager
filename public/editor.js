@@ -4,6 +4,8 @@
   const options = document.getElementById('options-input');
   const image = document.getElementById('image-input');
   const pvText = document.getElementById('pv-text');
+  const caption = document.getElementById('caption-input');
+  const pvCaption = document.getElementById('pv-caption');
   const pvImage = document.getElementById('pv-image');
   const pvPoll = document.getElementById('pv-poll');
   const correct = document.getElementById('correct-input');
@@ -40,6 +42,8 @@
     pvText.classList.toggle('poll-question', t === 'poll');
     const removeImage = form.querySelector('input[name=remove_image]')?.checked;
     pvImage.hidden = t === 'text' || removeImage || !pvImage.getAttribute('src');
+    pvCaption.hidden = t !== 'poll' || pvImage.hidden || !caption.value.trim();
+    pvCaption.innerHTML = format(caption.value);
     pvPoll.innerHTML = '';
     if (t === 'poll') {
       opts.forEach((o) => {
