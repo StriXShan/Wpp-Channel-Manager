@@ -153,3 +153,19 @@ code { background: var(--bg); padding: 1px 6px; border-radius: 6px; font-size: .
 :root[data-theme="dark"] .badge.state-warn { background: #3a2f12; }
 .client-actions { display: flex; flex-direction: column; gap: 8px; }
 .client-actions .row input[type="date"] { flex: 0 1 auto; min-width: 150px; }
+
+/* Biblioteca de contenido */
+.media-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 14px; margin-top: 12px; }
+.media-item { background: var(--card); border: 1px solid var(--line); border-radius: 12px; overflow: hidden; display: flex; flex-direction: column; }
+.media-item img { display: block; width: 100%; aspect-ratio: 4 / 3; object-fit: cover; background: var(--line); }
+.media-info { padding: 10px 12px 12px; display: flex; flex-direction: column; gap: 6px; }
+.media-title { display: flex; gap: 6px; align-items: center; }
+.media-title input { flex: 1; min-width: 0; padding: 5px 8px; }
+.library-pick summary { cursor: pointer; color: var(--accent); }
+.pick-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 8px; margin: 10px 0 6px; max-height: 300px; overflow-y: auto; }
+.pick { position: relative; display: flex; flex-direction: column; gap: 3px; cursor: pointer; }
+.pick input { position: absolute; opacity: 0; }
+.pick img { width: 100%; aspect-ratio: 1; object-fit: cover; border-radius: 8px; border: 2px solid transparent; }
+.pick input:checked + img { border-color: var(--accent); }
+.pick input:focus-visible + img { outline: 2px solid var(--accent); }
+.pick span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

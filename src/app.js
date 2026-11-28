@@ -298,6 +298,78 @@ export function createApp({ db, wa, config }) {
     Boolean(db.prepare('SELECT 1 FROM uploads WHERE name = ? AND account_id = ?').get(name, accountId)) &&
     fs.existsSync(path.join(config.uploadsDir, name));
 
+  // ---------- Biblioteca de contenido ----------
+
+  // Toda imagen subida (desde la biblioteca o al armar una publicación) queda
+  // guardada en la biblioteca de su cuenta para reusarla.
+  const titleFrom = (file) => path.parse(String(file.originalname || '')).name.slice(0, 80);
+  const saveUpload = (req, file, title) =>
+    db
+      .prepare('INSERT INTO uploads (name, account_id, created_at, title, in_library, uploaded_by) VALUES (?, ?, ?, ?, 1, ?)')
+      .run(file.filename, req.user.account_id, Date.now(), (title || titleFrom(file)).trim().slice(0, 80), req.user.id);
+
+  const libraryImages = (accountId, q = '') =>
+    db
+      .prepare(
+        `SELECT up.name, up.title, up.created_at, up.uploaded_by, u.username AS uploader,
+           (SELECT COUNT(*) FROM posts p WHERE p.image_path = up.name) AS uses
+         FROM uploads up LEFT JOIN users u ON u.id = up.uploaded_by
+         WHERE up.account_id = ? AND up.in_library = 1 AND up.title LIKE ?
+         ORDER BY up.created_at DESC`
+      )
+      .all(accountId, `%${q}%`)
+      .filter((img) => fs.existsSync(path.join(config.uploadsDir, img.name)));
+
+  const canManageImage = (user, img) => user.role === 'admin' || img.uploaded_by === user.id;
+  const getImage = (name, accountId) =>
+    UPLOAD_NAME.test(name) ? db.prepare('SELECT * FROM uploads WHERE name = ? AND account_id = ? AND in_library = 1').get(name, accountId) : null;
+
+  app.get('/library', requireLogin, (req, res) => {
+    const q = String(req.query.q || '').trim().slice(0, 80);
+    res.render('library', { images: libraryImages(req.user.account_id, q), q, canManage: (img) => canManageImage(req.user, img) });
+  });
+
+  app.post('/library', requireLogin, upload.array('images', 20), async (req, res) => {
+    const files = req.files || [];
+    if (!files.length) return back(res, '/library', 'Elegí una o más imágenes (JPG, PNG o WEBP, hasta 10 MB).', true);
+    const title = String(req.body.title || '').trim();
+    let saved = 0;
+    for (const file of files) {
+      try {
+        await stripImageMetadata(file.path, file.mimetype);
+        saveUpload(req, file, files.length === 1 ? title : '');
+        saved++;
+      } catch {
+        await fs.promises.unlink(file.path).catch(() => {});
+      }
+    }
+    if (!saved) return back(res, '/library', 'No se pudo leer ninguna imagen. Probá con otros archivos.', true);
+    const skipped = files.length - saved;
+    back(res, '/library', `${saved === 1 ? 'Imagen guardada' : saved + ' imágenes guardadas'} en la biblioteca.${skipped ? ` ${skipped} no se pudo leer.` : ''}`);
+  });
+
+  app.post('/library/:name/rename', requireLogin, (req, res) => {
+    const img = getImage(String(req.params.name), req.user.account_id);
+    if (!img || !canManageImage(req.user, img)) return back(res, '/library', 'No se encontró la imagen.', true);
+    db.prepare('UPDATE uploads SET title = ? WHERE name = ?').run(String(req.body.title || '').trim().slice(0, 80), img.name);
+    back(res, '/library', 'Nombre guardado.');
+  });
+
+  app.post('/library/:name/delete', requireLogin, async (req, res) => {
+    const img = getImage(String(req.params.name), req.user.account_id);
+    if (!img || !canManageImage(req.user, img)) return back(res, '/library', 'No se encontró la imagen.', true);
+    const used = db.prepare('SELECT COUNT(*) AS n FROM posts WHERE image_path = ?').get(img.name).n;
+    if (used) {
+      // La usan publicaciones (programadas o del historial): se saca de la
+      // biblioteca pero el archivo queda para que esas publicaciones sigan bien.
+      db.prepare('UPDATE uploads SET in_library = 0 WHERE name = ?').run(img.name);
+    } else {
+      db.prepare('DELETE FROM uploads WHERE name = ?').run(img.name);
+      await fs.promises.unlink(path.join(config.uploadsDir, img.name)).catch(() => {});
+    }
+    back(res, '/library', 'Imagen borrada de la biblioteca.');
+  });
+
   const canEdit = (user, post) => post.account_id === user.account_id && (user.role === 'admin' || post.created_by === user.id);
 
   const getPost = (id) =>
@@ -373,7 +445,10 @@ export function createApp({ db, wa, config }) {
       // Duplicar: copia el contenido, pero el horario se elige de nuevo.
       post = { ...from, id: null, scheduled_at: null, poll_values: from.poll_options ? JSON.parse(from.poll_options) : ['', ''] };
     }
-    res.render('post-form', { post, channels: channelOptions(req.user.account_id), error: null, duplicated: Boolean(from) });
+    // Desde la biblioteca: "Usar en una publicación" arranca con esa imagen.
+    const img = !from && req.query.image && getImage(String(req.query.image), req.user.account_id);
+    if (img) Object.assign(post, { type: 'image', image_path: img.name });
+    res.render('post-form', { library: libraryImages(req.user.account_id), post, channels: channelOptions(req.user.account_id), error: null, duplicated: Boolean(from) });
   });
 
   function readPostForm(req, existing) {
@@ -390,8 +465,10 @@ export function createApp({ db, wa, config }) {
       .filter(Boolean);
     let imagePath = existing?.image_path || null;
     if (req.file) imagePath = req.file.filename;
-    else if (b.keep_image) imagePath = validUpload(String(b.keep_image), req.user.account_id) ? String(b.keep_image) : null;
-    if (!req.file && b.remove_image) imagePath = null;
+    else if (b.library_image && getImage(String(b.library_image), req.user.account_id) && validUpload(String(b.library_image), req.user.account_id)) {
+      imagePath = String(b.library_image);
+    } else if (b.keep_image) imagePath = validUpload(String(b.keep_image), req.user.account_id) ? String(b.keep_image) : null;
+    if (!req.file && !b.library_image && b.remove_image) imagePath = null;
 
     const post = {
       ...(existing || {}),
@@ -438,7 +515,7 @@ export function createApp({ db, wa, config }) {
     if (!req.file) return next();
     try {
       await stripImageMetadata(req.file.path, req.file.mimetype);
-      db.prepare('INSERT INTO uploads (name, account_id, created_at) VALUES (?, ?, ?)').run(req.file.filename, req.user.account_id, Date.now());
+      saveUpload(req, req.file);
       next();
     } catch {
       await fs.promises.unlink(req.file.path).catch(() => {});
@@ -450,7 +527,7 @@ export function createApp({ db, wa, config }) {
   app.post('/posts', requireLogin, upload.single('image'), cleanUpload, (req, res) => {
     if (publishNow(req.body)) req.body.scheduled_at = new Date().toISOString();
     const { post, error } = readPostForm(req);
-    if (error) return res.status(400).render('post-form', { post, channels: channelOptions(req.user.account_id), error, duplicated: false });
+    if (error) return res.status(400).render('post-form', { library: libraryImages(req.user.account_id), post, channels: channelOptions(req.user.account_id), error, duplicated: false });
     const now = Date.now();
     db.prepare(
       `INSERT INTO posts (channel_id, type, text, image_path, image_caption, poll_options, poll_multi, poll_correct, scheduled_at, status, created_by, created_at, updated_at)
@@ -475,7 +552,7 @@ export function createApp({ db, wa, config }) {
     if (!post) return;
     if (!editable(post)) return back(res, '/posts?view=history', 'Esta publicación ya salió. Podés duplicarla.', true);
     post.poll_values = post.poll_options ? JSON.parse(post.poll_options) : ['', ''];
-    res.render('post-form', { post, channels: channelOptions(req.user.account_id), error: null, duplicated: false });
+    res.render('post-form', { library: libraryImages(req.user.account_id), post, channels: channelOptions(req.user.account_id), error: null, duplicated: false });
   });
 
   app.post('/posts/:id', requireLogin, upload.single('image'), cleanUpload, (req, res) => {
@@ -484,7 +561,7 @@ export function createApp({ db, wa, config }) {
     if (!editable(existing)) return back(res, '/posts', 'Esta publicación ya salió y no se puede editar.', true);
     if (publishNow(req.body)) req.body.scheduled_at = new Date().toISOString();
     const { post, error } = readPostForm(req, existing);
-    if (error) return res.status(400).render('post-form', { post, channels: channelOptions(req.user.account_id), error, duplicated: false });
+    if (error) return res.status(400).render('post-form', { library: libraryImages(req.user.account_id), post, channels: channelOptions(req.user.account_id), error, duplicated: false });
     const r = db.prepare(
       `UPDATE posts SET channel_id = ?, type = ?, text = ?, image_path = ?, image_caption = ?, poll_options = ?, poll_multi = ?, poll_correct = ?,
        scheduled_at = ?, status = 'scheduled', error = NULL, updated_at = ? WHERE id = ? AND status IN ('scheduled', 'failed', 'cancelled')`
