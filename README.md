@@ -29,6 +29,21 @@ Abrí http://localhost:3000 y creá el usuario administrador. Te va a pedir el *
 
 ## Instalarlo en un VPS
 
+### Con el script (Ubuntu 24.04, sin Docker)
+
+`deploy/install.sh` deja todo andando en un VPS limpio: Node.js 22, la app como servicio (`wcm`) que arranca sola y solo escucha en `127.0.0.1`, Nginx con HTTPS de Let's Encrypt, firewall (solo SSH y web) y una copia diaria de los datos en `/root/backups`. Antes, el dominio tiene que apuntar a la IP del VPS (registro A).
+
+```bash
+# desde tu compu, con WCM.zip (git archive --prefix=WCM/) e install.sh en la misma carpeta
+scp WCM.zip install.sh root@IP_DEL_VPS:/root/
+ssh root@IP_DEL_VPS
+bash install.sh tudominio.com
+```
+
+Al final muestra el código de instalación. Para actualizar, subí un zip nuevo y volvé a correr el mismo comando: los datos en `/var/lib/wcm` no se tocan. La configuración queda en `/etc/wcm.env`.
+
+### Con Docker
+
 Con Docker (lo más simple):
 
 ```bash
@@ -79,6 +94,7 @@ Límites: WhatsApp sabe qué números administran cada canal y el proveedor del 
 | Variable | Por defecto | Para qué |
 | --- | --- | --- |
 | `PORT` | `3000` | Puerto del panel |
+| `HOST` | todas | Dirección donde escucha (`127.0.0.1` si hay un proxy delante) |
 | `DATA_DIR` | `./data` | Dónde se guardan base, sesiones e imágenes |
 | `TZ` | `America/Argentina/Buenos_Aires` | Zona horaria de los horarios cargados |
 | `MAX_DELAY_MINUTES` | `15` | Cuánto se reintenta una publicación si el número está desconectado |

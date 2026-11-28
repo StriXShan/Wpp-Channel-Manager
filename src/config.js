@@ -9,6 +9,8 @@ const dataDir = path.resolve(process.env.DATA_DIR || 'data');
 
 export const config = {
   port: Number(process.env.PORT || 3000),
+  // En el VPS se usa 127.0.0.1 para que solo Nginx llegue al panel.
+  host: process.env.HOST || undefined,
   timezone: process.env.TZ,
   dataDir,
   dbPath: path.join(dataDir, 'app.db'),
