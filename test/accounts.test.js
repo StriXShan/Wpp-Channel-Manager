@@ -126,6 +126,55 @@ test('clientes con vencimiento y datos separados', async (t) => {
   await req('POST', '/users', { body: { username: 'lucia', password: 'secreto123', role: 'editor' }, cookie: perez });
   assert.equal(db.prepare("SELECT account_id FROM users WHERE username = 'lucia'").get().account_id, client.id, 'la subcuenta queda en el cliente');
   const lucia = (await login('lucia')).cookie;
+
+  // Plan: admin + 2 usuarios. El tercero se rechaza hasta que el superadmin sume uno extra.
+  assert.equal(client.user_limit, 2, 'por defecto incluye 2 usuarios');
+  assert.match((await req('GET', '/users', { cookie: perez })).text, /Usás <strong>1<\/strong>/);
+  await req('POST', '/users', { body: { username: 'mario', password: 'secreto123', role: 'editor' }, cookie: perez });
+  const full = await req('POST', '/users', { body: { username: 'tercero', password: 'secreto123', role: 'admin' }, cookie: perez });
+  assert.match(full.location, /pedí un usuario extra/);
+  assert.equal(db.prepare("SELECT COUNT(*) AS n FROM users WHERE username = 'tercero'").get().n, 0);
+  assert.doesNotMatch((await req('GET', '/users', { cookie: perez })).text, /Agregar a contenidos/, 'sin lugar no se ofrece crear');
+  assert.equal((await req('POST', `/clients/${client.id}/users`, { body: { step: '1' }, cookie: perez })).res.status, 403, 'el cliente no se sube el límite');
+  await req('POST', `/clients/${client.id}/users`, { body: { step: '1' }, cookie: boss });
+  assert.equal(db.prepare('SELECT user_limit FROM accounts WHERE id = ?').get(client.id).user_limit, 3);
+  await req('POST', '/users', { body: { username: 'tercero', password: 'secreto123', role: 'editor' }, cookie: perez });
+  assert.equal(db.prepare("SELECT account_id FROM users WHERE username = 'tercero'").get().account_id, client.id);
+  // Bajar el límite no borra a nadie.
+  await req('POST', `/clients/${client.id}/users`, { body: { user_limit: '1' }, cookie: boss });
+  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM users WHERE account_id = ?').get(client.id).n, 4);
+  assert.match((await req('GET', '/clients', { cookie: boss })).text, /3 de 1/);
+  // Mi plan: el admin del cliente ve su plan, el total y tu contacto; contenidos no.
+  await req('POST', '/clients/contact', { body: { contact: 'WhatsApp +54 9 11 5555-0000' }, cookie: boss });
+  await req('POST', `/clients/${client.id}/rename`, {
+    body: { name: 'Agencia Pérez', notes: '', plan_name: 'Mensual', plan_price: '25', plan_users: '2', extra_user_price: '10' }, cookie: boss,
+  });
+  const plan = (await req('GET', '/plan', { cookie: perez })).text;
+  assert.match(plan, /US\$25 por mes/);
+  assert.match(plan, /Total por mes<\/th><td><strong>US\$25/, 'límite 1 < 2 incluidos: sin extras');
+  assert.match(plan, /5555-0000/);
+  assert.doesNotMatch(plan, /Cuenta principal|jefe/, 'no ve nada de otras cuentas');
+  assert.equal((await req('GET', '/plan', { cookie: lucia })).res.status, 403);
+  await req('POST', `/clients/${client.id}/users`, { body: { user_limit: '4' }, cookie: boss });
+  assert.match((await req('GET', '/plan', { cookie: perez })).text, /Total por mes<\/th><td><strong>US\$45/, '25 + 2 extras × 10');
+  assert.match((await req('GET', '/clients', { cookie: boss })).text, /US\$45\/mes/);
+
+  // Planes modelo y facturación del mes.
+  await req('POST', '/plans', { body: { plan_name: 'Pro', plan_price: '200', users: '5', extra_user_price: '15' }, cookie: boss });
+  assert.equal((await req('POST', '/plans', { body: { plan_name: 'X', users: '1' }, cookie: perez })).res.status, 403);
+  const pro = db.prepare("SELECT * FROM plans WHERE name = 'Pro'").get();
+  assert.equal(pro.price, 200);
+  await req('POST', '/plans', { body: { id: String(pro.id), plan_name: 'Pro', plan_price: '250', users: '5', extra_user_price: '15' }, cookie: boss });
+  assert.equal(db.prepare('SELECT price FROM plans WHERE id = ?').get(pro.id).price, 250);
+  const summary = (await req('GET', '/clients', { cookie: boss })).text;
+  assert.match(summary, /Facturación mensual<\/span><strong>US\$45</);
+  assert.match(summary, /data-price="250"/);
+
+  // La cuenta principal no tiene límite.
+  await req('POST', '/users', { body: { username: 'ana1', password: 'secreto123', role: 'editor' }, cookie: boss });
+  await req('POST', '/users', { body: { username: 'ana2', password: 'secreto123', role: 'editor' }, cookie: boss });
+  await req('POST', '/users', { body: { username: 'ana3', password: 'secreto123', role: 'editor' }, cookie: boss });
+  assert.equal(db.prepare("SELECT COUNT(*) AS n FROM users WHERE username LIKE 'ana_'").get().n, 3);
   await req('POST', '/posts', { body: { channel_id: String(perezChannel), type: 'text', text: 'Post de Lucía', scheduled_at: '2030-01-01T10:00' }, cookie: lucia });
   assert.match((await req('GET', '/posts', { cookie: perez })).text, /Post de Lucía/);
   assert.doesNotMatch((await req('GET', '/posts', { cookie: boss })).text, /Post de Lucía/, 'el superadmin tampoco mezcla los datos del cliente con los suyos');

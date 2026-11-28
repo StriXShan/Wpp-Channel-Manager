@@ -169,3 +169,8 @@ code { background: var(--bg); padding: 1px 6px; border-radius: 6px; font-size: .
 .pick input:checked + img { border-color: var(--accent); }
 .pick input:focus-visible + img { outline: 2px solid var(--accent); }
 .pick span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+.stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; margin-bottom: 16px; }
+.stats .card { margin: 0; }
+.stat { display: flex; flex-direction: column; gap: 2px; }
+.stat strong { font-size: 1.6rem; }

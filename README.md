@@ -67,6 +67,9 @@ Para vender el panel a otras personas, cada cliente es una **cuenta** separada:
 - Al pasar la fecha (al final de ese día), nadie de la cuenta puede entrar y sus publicaciones programadas no salen: se marcan como fallidas con el motivo. Los números quedan vinculados, así que al renovar no hay que escanear el QR de nuevo. Siete días antes, el panel del cliente muestra un aviso.
 - Al actualizar una instalación que ya tenía datos, todo lo existente pasa a la *Cuenta principal*, que no vence, y el primer administrador queda como superadministrador. No se pierde nada.
 
+- **Planes y usuarios:** el superadmin arma planes modelo (nombre, precio por mes, usuarios incluidos, precio del usuario extra) y elige uno al crear cada cliente; los valores se copian al cliente y se pueden retocar. El admin del cliente puede crear tantos usuarios como permita su plan (sin contarse a sí mismo); con "+1 usuario" se le suma un extra. Arriba de *Clientes* se ve la facturación mensual de los clientes al día.
+- **Mi plan:** el admin de cada cliente ve su plan, cuánto paga, sus usuarios, el vencimiento y el contacto que cargás en *Clientes*.
+
 La renovación es manual: el cobro se arregla por fuera del panel.
 
 ## Seguridad
