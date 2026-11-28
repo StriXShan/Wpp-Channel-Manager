@@ -14,6 +14,7 @@ Panel web para programar publicaciones en canales de WhatsApp. Se vinculan uno o
 - **Programación:** a la hora elegida se publica sola. Botón "Publicar ahora" para probar.
 - **Biblioteca:** las imágenes del equipo guardadas en el panel (en vez de Drive), con nombre y buscador. Se suben de a varias, se eligen al armar una publicación y todo lo que se sube en una publicación queda guardado ahí.
 - **Próximas, Historial y Todas:** agenda por día, lo publicado o fallido con el motivo, y todas las publicaciones con buscador. Cualquier publicación se puede duplicar para reusarla.
+- **Guía de uso:** sección *Ayuda* dentro del panel, paso a paso y según el rol (contenidos, administrador, superadmin), con accesos directos desde las pantallas principales.
 - **Usuarios:** rol *Contenidos* (carga y ve sus publicaciones) y rol *Administrador* (ve las de todos, maneja números, canales y usuarios). Nadie puede registrarse solo: el primer administrador se crea con el código de instalación y las demás cuentas, y sus roles, las crea y cambia un administrador.
 - **Fallas:** si un número está desconectado a la hora de publicar, se reintenta durante 15 minutos y después queda como "Falló" con el motivo, para reprogramarla.
 

@@ -175,3 +175,19 @@ code { background: var(--bg); padding: 1px 6px; border-radius: 6px; font-size: .
 .stat { display: flex; flex-direction: column; gap: 2px; }
 .stat strong { font-size: 1.6rem; }
 .codes { display: grid; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: 4px 16px; padding-left: 18px; margin: 8px 0 0; }
+
+/* Guía de uso */
+.help-toc ol { margin: 8px 0 0; padding-left: 22px; columns: 2 260px; }
+.help-toc li { margin: 3px 0; }
+.help { scroll-margin-top: 16px; }
+.help h2 { margin-top: 0; }
+.help ul, .help ol { padding-left: 22px; }
+.help li { margin: 5px 0; }
+.help .steps > li { margin: 8px 0; }
+.help code { background: var(--bg); border: 1px solid var(--line); border-radius: 4px; padding: 0 4px; font-size: .9em; }
+.help details { border-top: 1px solid var(--line); padding: 8px 0; }
+.help details summary { cursor: pointer; font-weight: 600; }
+.help details p { margin: 6px 0 0; }
+.tip { background: var(--bg); border-left: 3px solid var(--accent); border-radius: 6px; padding: 8px 12px; margin: 10px 0; }
+.tip.warn { border-left-color: #d89b00; }
+.help-link.active { color: var(--text); }

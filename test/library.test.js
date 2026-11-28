@@ -77,3 +77,15 @@ test('biblioteca: subir, reusar en una publicación, permisos y borrar', async (
   assert.doesNotMatch((await req('GET', '/library', { cookie: ana })).text, /promo-roja/);
   assert.equal((await req('GET', `/uploads/${red.name}`, { cookie: ana })).res.status, 200, 'la publicación sigue mostrando su imagen');
 });
+
+test('guía de uso: cada rol ve sus temas', async () => {
+  const admin = (await req('POST', '/login', { body: { username: 'jefe', password: 'secreto123' } })).cookie;
+  const ana = (await req('POST', '/login', { body: { username: 'ana', password: 'secreto123' } })).cookie;
+  const forAdmin = (await req('GET', '/help', { cookie: admin })).text;
+  const forEditor = (await req('GET', '/help', { cookie: ana })).text;
+  assert.match(forAdmin, /Vincular un número/);
+  assert.match(forAdmin, /Clientes, planes y vencimientos/, 'el primer admin es superadmin');
+  assert.match(forEditor, /Programar una publicación/);
+  assert.doesNotMatch(forEditor, /Vincular un número|Clientes, planes/);
+  assert.equal((await req('GET', '/help')).res.headers.get('location'), '/login');
+});

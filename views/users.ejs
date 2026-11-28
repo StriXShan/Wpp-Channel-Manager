@@ -1,5 +1,5 @@
 <%- include('partials/head', { title: 'Usuarios' }) %>
-<div class="page-head"><h1>Usuarios</h1></div>
+<div class="page-head"><h1>Usuarios</h1><a class="muted small" href="/help#usuarios">¿Qué puede hacer cada rol?</a></div>
 <% if (seats.limit !== null) { %>
   <div class="notice <%= seats.full ? 'warn' : '' %>">
     Tu plan incluye <strong><%= seats.limit %></strong> usuario<%= seats.limit === 1 ? '' : 's' %> además del administrador principal. Usás <strong><%= seats.used %></strong>.

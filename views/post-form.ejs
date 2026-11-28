@@ -1,7 +1,7 @@
 <%- include('partials/head', { title: post.id ? 'Editar publicación' : 'Nueva publicación' }) %>
 <div class="page-head">
   <h1><%= post.id ? 'Editar publicación' : 'Nueva publicación' %></h1>
-  <a href="/posts">Volver</a>
+  <span class="row"><a class="muted small" href="/help#publicar">¿Cómo se usa?</a> <a href="/posts">Volver</a></span>
 </div>
 <% if (duplicated) { %><div class="notice">Copiaste una publicación anterior. Revisá el contenido y elegí el nuevo horario.</div><% } %>
 <% if (error) { %><div class="notice error"><%= error %></div><% } %>

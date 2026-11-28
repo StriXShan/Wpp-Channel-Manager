@@ -255,6 +255,8 @@ export function createApp({ db, wa, config }) {
     ...extra,
   });
 
+  app.get('/help', requireLogin, (req, res) => res.render('help'));
+
   app.get('/account', requireLogin, async (req, res) => {
     const me = accountData(req);
     let setup = null;

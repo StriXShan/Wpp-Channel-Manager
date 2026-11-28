@@ -1,0 +1,186 @@
+<%- include('partials/head', { title: 'Guía de uso' }) %>
+<% const isAdmin = user.role === 'admin'; const isSuper = Boolean(user.superadmin); %>
+<div class="page-head"><h1>Guía de uso</h1></div>
+<p class="muted">Todo lo que necesitás para usar el panel, paso a paso. Tocá un tema para abrirlo.</p>
+
+<nav class="card help-toc">
+  <strong>Temas</strong>
+  <ol>
+    <li><a href="#empezar">Cómo funciona en 1 minuto</a></li>
+    <li><a href="#publicar">Programar una publicación</a></li>
+    <li><a href="#encuestas">Encuestas y cuestionarios</a></li>
+    <li><a href="#biblioteca">Biblioteca de imágenes</a></li>
+    <li><a href="#agenda">Próximas, Historial y Todas</a></li>
+    <% if (isAdmin) { %>
+      <li><a href="#numeros">Vincular un número y agregar canales</a></li>
+      <li><a href="#usuarios">Usuarios y roles</a></li>
+      <% if (!isSuper) { %><li><a href="#plan">Mi plan y renovación</a></li><% } %>
+    <% } %>
+    <% if (isSuper) { %><li><a href="#clientes">Clientes, planes y vencimientos</a></li><% } %>
+    <li><a href="#cuenta">Mi cuenta y seguridad</a></li>
+    <% if (isSuper) { %><li><a href="#recuperar">Si te roban el usuario</a></li><% } %>
+    <li><a href="#problemas">Si algo no sale</a></li>
+  </ol>
+</nav>
+
+<section class="card help" id="empezar">
+  <h2>Cómo funciona en 1 minuto</h2>
+  <ul>
+    <li>El panel está conectado a uno o más <b>números de WhatsApp</b> que son administradores de tus <b>canales</b>.</li>
+    <li>Vos cargás la publicación (texto, imagen o encuesta), elegís el canal y el <b>día y hora</b>.</li>
+    <li>A esa hora el panel la publica solo. No hace falta tener el celular ni la compu prendidos.</li>
+    <li>Después la ves en <b>Historial</b> como <span class="badge">Publicada</span> o, si algo falló, como <span class="badge">Falló</span> con el motivo.</li>
+  </ul>
+</section>
+
+<section class="card help" id="publicar">
+  <h2>Programar una publicación</h2>
+  <ol class="steps">
+    <li>Entrá a <b>Publicaciones</b> y tocá <b>+ Nueva publicación</b>.</li>
+    <li>Elegí el <b>canal</b>. Al lado dice desde qué número se publica.</li>
+    <li>Elegí el <b>tipo</b>:
+      <ul>
+        <li><b>Texto</b>: escribí el mensaje. Se puede usar el formato de WhatsApp: <code>*negrita*</code>, <code>_cursiva_</code>, <code>~tachado~</code>.</li>
+        <li><b>Imagen</b>: subí la foto o elegila de la biblioteca. El texto al pie es opcional.</li>
+        <li><b>Encuesta</b>: mirá <a href="#encuestas">Encuestas y cuestionarios</a>.</li>
+      </ul>
+    </li>
+    <li>Fijate a la derecha la <b>vista previa</b>, que muestra cómo va a quedar.</li>
+    <li>Elegí <b>día y hora</b> y tocá <b>Programar</b>. Listo.</li>
+  </ol>
+  <div class="tip">💡 <b>Publicar ahora</b> la manda en unos segundos. Sirve para probar.</div>
+  <div class="tip">💡 Para reusar una publicación vieja, tocá <b>Duplicar</b>: se copia todo y solo elegís el horario nuevo.</div>
+  <details><summary>¿Puedo cambiar una publicación ya programada?</summary>
+    <p>Sí. Mientras no haya salido, tocá <b>Editar</b>, cambiá lo que quieras y guardá. También podés <b>Cancelar</b>, y queda guardada sin publicarse, o <b>Borrar</b>.</p></details>
+  <details><summary>¿Las fotos llevan datos míos?</summary>
+    <p>No. Al subir una imagen, el panel le borra la ubicación, el modelo del celular y la fecha antes de guardarla. Lo que se ve <i>en</i> la imagen (nombres, capturas, direcciones) sí sale, así que revisala antes.</p></details>
+</section>
+
+<section class="card help" id="encuestas">
+  <h2>Encuestas y cuestionarios</h2>
+  <ol class="steps">
+    <li>En <b>Tipo</b> elegí <b>Encuesta</b>.</li>
+    <li>Si querés, poné una <b>imagen arriba</b> y un <b>texto de la imagen</b>. Las dos cosas son opcionales: se publican primero la imagen y abajo la encuesta.</li>
+    <li>Escribí la <b>pregunta</b> y las <b>opciones</b>, una por renglón, de 2 a 12.</li>
+    <li>Elegí el formato:
+      <ul>
+        <li><b>Encuesta</b>: cada uno vota lo que quiere. Podés permitir que se elija más de una opción.</li>
+        <li><b>Cuestionario</b>: marcás la <b>respuesta correcta</b> y los seguidores ven si acertaron después de votar.</li>
+      </ul>
+    </li>
+  </ol>
+  <div class="tip">💡 Los resultados de las votaciones se ven en el canal, desde WhatsApp.</div>
+</section>
+
+<section class="card help" id="biblioteca">
+  <h2>Biblioteca de imágenes</h2>
+  <p>Es el lugar para guardar las imágenes del equipo dentro del panel, en vez del Drive.</p>
+  <ol class="steps">
+    <li>Entrá a <b>Biblioteca</b>, elegí una o varias imágenes (hasta 20 a la vez) y tocá <b>Guardar en la biblioteca</b>.</li>
+    <li>Ponele un <b>nombre</b> a cada una para encontrarla rápido con el buscador.</li>
+    <li>Para usarla, tocá <b>Usar en una publicación</b>. También podés elegirla al armar una publicación, en <b>"O elegí una imagen de la biblioteca"</b>.</li>
+  </ol>
+  <div class="tip">💡 Toda imagen que subís en una publicación también queda guardada en la biblioteca.</div>
+  <details><summary>Si borro una imagen, ¿se rompe una publicación?</summary>
+    <p>No. Si alguna publicación la usa, la imagen sale de la biblioteca pero esa publicación la conserva.</p></details>
+</section>
+
+<section class="card help" id="agenda">
+  <h2>Próximas, Historial y Todas</h2>
+  <ul>
+    <li><b>Próximas</b>: lo que va a salir, ordenado por día y hora.</li>
+    <li><b>Historial</b>: lo que ya salió, lo cancelado y lo que falló, con el motivo.</li>
+    <li><b>Todas</b>: todas las publicaciones, con buscador por texto, canal y persona.</li>
+  </ul>
+  <% if (isAdmin) { %>
+    <p class="muted">Como administrador ves las publicaciones de todo el equipo. Quien tiene el rol Contenidos ve solo las suyas.</p>
+  <% } else { %>
+    <p class="muted">Ves tus publicaciones. Un administrador ve las de todo el equipo.</p>
+  <% } %>
+</section>
+
+<% if (isAdmin) { %>
+<section class="card help" id="numeros">
+  <h2>Vincular un número y agregar canales</h2>
+  <ol class="steps">
+    <li>Entrá a <b>Números y canales</b>, poné un nombre para reconocer el número (por ejemplo "Número 1") y tocá <b>Agregar y escanear QR</b>: aparece un código QR.</li>
+    <li>En el celular de ese número abrí WhatsApp y andá a <b>Dispositivos vinculados</b>. Tocá <b>Vincular un dispositivo</b> y escaneá el QR.</li>
+    <li>Cuando diga <span class="badge">Conectado</span>, pegá el <b>link del canal</b> (lo sacás en WhatsApp desde el canal, con Compartir: <code>https://whatsapp.com/channel/…</code>) y tocá <b>Agregar canal</b>.</li>
+  </ol>
+  <div class="tip warn">⚠️ El número tiene que ser <b>administrador</b> del canal. Usá números dedicados a esto, no tu WhatsApp personal: WhatsApp no tiene una forma oficial de publicar en canales y puede bloquear un número que publique de forma rara.</div>
+  <details><summary>Si el número aparece como desconectado</summary>
+    <p>Si en el celular se cerró la sesión del dispositivo vinculado, hay que tocar <b>Escanear QR</b> y escanearlo de nuevo. Mientras está desconectado, las publicaciones esperan 15 minutos y después quedan como "Falló" para que las reprogrames.</p></details>
+</section>
+
+<section class="card help" id="usuarios">
+  <h2>Usuarios y roles</h2>
+  <ul>
+    <li><b>Administrador</b>: ve las publicaciones de todos y maneja números, canales y usuarios.</li>
+    <li><b>Contenidos</b>: carga y programa publicaciones, usa la biblioteca y ve solo lo suyo.</li>
+  </ul>
+  <ol class="steps">
+    <li>En <b>Usuarios</b>, tocá <b>Agregar administrador</b> o <b>Agregar a contenidos</b>, completá usuario y contraseña y tocá <b>Crear</b>.</li>
+    <li>Pasale el usuario y la contraseña a la persona. Puede cambiar la contraseña en <b>Mi cuenta</b>.</li>
+  </ol>
+  <p class="muted">Desde ahí también podés cambiar el rol de alguien, ponerle una contraseña nueva o sacarle la verificación en dos pasos si perdió el celular.</p>
+</section>
+
+<% if (!isSuper) { %>
+<section class="card help" id="plan">
+  <h2>Mi plan y renovación</h2>
+  <p>En <b>Mi plan</b> ves tu plan, cuántos usuarios incluye, cuántos usás y hasta cuándo está activa la cuenta.</p>
+  <div class="tip warn">⚠️ Si la cuenta vence, nadie del equipo puede entrar y las publicaciones programadas no salen hasta que se renueve. Los números siguen vinculados, así que al renovar no hace falta escanear el QR de nuevo.</div>
+  <p>Para renovar o sumar usuarios, escribile al contacto que aparece en <b>Mi plan</b>.</p>
+</section>
+<% } %>
+<% } %>
+
+<% if (isSuper) { %>
+<section class="card help" id="clientes">
+  <h2>Clientes, planes y vencimientos</h2>
+  <ol class="steps">
+    <li>En <b>Clientes → Planes</b> creá tus planes modelo, con precio por mes, usuarios incluidos y precio por usuario extra.</li>
+    <li>En <b>Nuevo cliente</b> elegí un plan, poné el nombre, el usuario y la contraseña del administrador del cliente y la fecha de vencimiento.</li>
+    <li>Pasale el usuario al cliente. Él vincula sus números y crea a su equipo, y no ve nada de los demás clientes.</li>
+    <li>Para renovar, usá los botones <b>+30 días</b>, <b>+1 año</b>, etc., o poné una fecha. <b>+1 usuario</b> le suma un lugar extra.</li>
+  </ol>
+  <div class="tip">💡 Arriba ves la facturación mensual y quién vence en los próximos 7 días. Cargá <b>Tu contacto</b> para que los clientes sepan a quién escribirle.</div>
+  <p class="muted">"Bloquear ahora" corta el acceso al momento. "Borrar para siempre" elimina el cliente con sus publicaciones e imágenes, y no se puede deshacer.</p>
+</section>
+<% } %>
+
+<section class="card help" id="cuenta">
+  <h2>Mi cuenta y seguridad</h2>
+  <p>Tocá tu usuario, arriba a la derecha.</p>
+  <ul>
+    <li><b>Verificación en dos pasos</b>: además de la contraseña te pide un código del celular. Se activa con una app de códigos (Google Authenticator, Authy, etc.) escaneando el QR. Guardá los <b>códigos de respaldo</b> en papel: sirven si perdés el celular.</li>
+    <li><b>Sesiones</b>: vas a ver los últimos ingresos y un botón para cerrar la sesión en los otros dispositivos.</li>
+    <li><b>Contraseña</b>: usá una larga, de por lo menos 8 caracteres.</li>
+  </ul>
+  <div class="tip">💡 El botón ☀/☾ de arriba cambia entre modo claro y oscuro.</div>
+</section>
+
+<% if (isSuper) { %>
+<section class="card help" id="recuperar">
+  <h2>Si te roban el usuario</h2>
+  <ul>
+    <li>Tené activada la verificación en dos pasos y los códigos de respaldo guardados.</li>
+    <li>En <b>Usuarios</b>, nombrá a otro administrador como <b>superadmin de respaldo</b>.</li>
+    <li>Revisá <b>Clientes → Registro de actividad</b>, donde quedan los ingresos, los intentos fallidos y los cambios.</li>
+    <li>Quien tiene acceso al servidor siempre puede recuperar el control con el comando de recuperación. Está en el README, en "Si te roban el usuario".</li>
+  </ul>
+</section>
+<% } %>
+
+<section class="card help" id="problemas">
+  <h2>Si algo no sale</h2>
+  <details><summary>Una publicación dice "Falló"</summary>
+    <p>Leé el motivo en <b>Historial</b>. Lo más común es que el número estaba desconectado. Revisá el canal por si salió una parte (por ejemplo, la imagen sin la encuesta), tocá <b>Editar</b>, elegí un horario nuevo y guardá.</p></details>
+  <details><summary>No veo ningún canal para elegir</summary>
+    <p><%= isAdmin ? 'Todavía no agregaste canales: andá a Números y canales.' : 'Pedile a un administrador que vincule un número y agregue los canales.' %></p></details>
+  <details><summary>"Ese horario ya pasó"</summary>
+    <p>Elegí una hora futura, o tocá <b>Publicar ahora</b> si querés que salga ya.</p></details>
+  <details><summary>No puedo entrar</summary>
+    <p>Después de 5 intentos fallidos hay que esperar 15 minutos. Si te olvidaste la contraseña o perdiste el celular de los dos pasos, pedile a un administrador que te ponga una contraseña nueva o te saque los dos pasos.</p></details>
+</section>
+<%- include('partials/foot') %>
