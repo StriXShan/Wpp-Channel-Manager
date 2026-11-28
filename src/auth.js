@@ -56,7 +56,7 @@ export function loadUser(db) {
     if (token) {
       const row = db
         .prepare(
-          `SELECT u.id, u.username, u.name, u.role, u.superadmin, u.account_id,
+          `SELECT u.id, u.username, u.name, u.role, u.superadmin, u.account_id, u.totp_secret IS NOT NULL AS has2fa,
                   a.name AS account_name, a.expires_at AS account_expires_at
            FROM sessions s
            JOIN users u ON u.id = s.user_id

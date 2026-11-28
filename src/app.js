@@ -17,6 +17,7 @@ import {
 } from './auth.js';
 import { getSetting, isExpired, planSummary, setSetting, userSeats } from './db.js';
 import { stripImageMetadata } from './images.js';
+import { audit, backupCodesLeft, newBackupCodes, useBackupCode } from './audit.js';
 import { newSecret, setupQr, verifyCode } from './totp.js';
 import { LoginLimiter, sameOrigin, securityHeaders } from './security.js';
 
@@ -102,6 +103,9 @@ export function createApp({ db, wa, config }) {
 
   // Aviso arriba del panel cuando a la cuenta le quedan pocos días.
   function accountNotice(user) {
+    if (user?.superadmin && !user.has2fa) {
+      return 'Sos superadministrador y no tenés la verificación en dos pasos. Activala en "Mi cuenta": si te roban la contraseña, sin el celular no pueden entrar.';
+    }
     if (!user || user.superadmin || user.account_expires_at === null || user.account_expires_at === undefined) return null;
     const days = daysUntil(user.account_expires_at);
     if (days > 7) return null;
@@ -109,6 +113,23 @@ export function createApp({ db, wa, config }) {
     if (days === 0) return 'La cuenta vence hoy a la medianoche. Después nadie de la cuenta va a poder entrar ni se van a publicar las programadas.';
     return `La cuenta vence ${days === 1 ? 'mañana' : `en ${days} días`} (${when}). Para renovarla, hablá con quien te dio el acceso.`;
   }
+
+  // Toda acción de administración queda en el registro de actividad, con el
+  // mensaje que vio quien la hizo (por ejemplo: 'Cliente "X" creado').
+  const AUDITED = /^\/(clients|plans|users)(\/|$)/;
+  app.use((req, res, next) => {
+    if (req.method !== 'POST' || !AUDITED.test(req.path)) return next();
+    res.on('finish', () => {
+      if (!req.user) return;
+      let detail = '';
+      try {
+        const loc = new URL(res.get('location') || '', 'http://x');
+        detail = loc.searchParams.get('ok') || (loc.searchParams.get('err') ? `Rechazado: ${loc.searchParams.get('err')}` : '');
+      } catch {}
+      audit(db, { user: req.user, ip: req.ip, action: req.path.replace(/\/\d+/g, '/:id'), detail: detail || `respuesta ${res.statusCode}` });
+    });
+    next();
+  });
 
   const hasUsers = () => db.prepare('SELECT COUNT(*) AS n FROM users').get().n > 0;
   const back = (res, url, msg, isError = false) =>
@@ -171,6 +192,7 @@ export function createApp({ db, wa, config }) {
     // así la demora no delata qué usuarios existen.
     if (!checkPassword(String(req.body.password || ''), user?.password_hash || DUMMY_HASH) || !user) {
       limiter.fail(req.ip, username);
+      if (user) audit(db, { user, ip: req.ip, action: 'login_fallido', detail: 'Contraseña incorrecta' });
       return res.status(401).render('login', { error: 'Usuario o contraseña incorrectos.' });
     }
     limiter.reset(req.ip, username);
@@ -183,6 +205,7 @@ export function createApp({ db, wa, config }) {
       return res.render('login-2fa', { token, error: null });
     }
     createSession(db, res, user.id, config.secureCookies);
+    audit(db, { user, ip: req.ip, action: 'login' });
     res.redirect('/');
   });
 
@@ -199,14 +222,19 @@ export function createApp({ db, wa, config }) {
       pending2fa.delete(token);
       return res.status(429).render('login', { error: 'Demasiados intentos fallidos. Esperá 15 minutos y probá de nuevo.' });
     }
-    const user = db.prepare('SELECT id, totp_secret FROM users WHERE id = ?').get(p.userId);
-    if (!user?.totp_secret || !verifyCode(user.totp_secret, req.body.code)) {
+    const user = db.prepare('SELECT id, username, totp_secret FROM users WHERE id = ?').get(p.userId);
+    const totpOk = user?.totp_secret && verifyCode(user.totp_secret, req.body.code);
+    // Si perdió el celular, puede entrar con uno de sus códigos de respaldo.
+    const backupOk = !totpOk && user?.totp_secret && useBackupCode(db, user.id, req.body.code);
+    if (!totpOk && !backupOk) {
       limiter.fail(req.ip, p.username);
+      if (user) audit(db, { user, ip: req.ip, action: 'login_fallido', detail: 'Código de dos pasos incorrecto' });
       return res.status(401).render('login-2fa', { token, error: 'Código incorrecto. Fijate que la hora del celular esté bien.' });
     }
     pending2fa.delete(token);
     limiter.reset(req.ip, p.username);
     createSession(db, res, user.id, config.secureCookies);
+    audit(db, { user, ip: req.ip, action: 'login', detail: backupOk ? `Con código de respaldo (quedan ${backupCodesLeft(db, user.id)})` : '' });
     res.redirect('/');
   });
 
@@ -216,6 +244,17 @@ export function createApp({ db, wa, config }) {
 
   const accountData = (req) => db.prepare('SELECT id, username, totp_secret FROM users WHERE id = ?').get(req.user.id);
 
+  const accountView = (req, extra) => ({
+    error: null,
+    newCodes: null,
+    codesLeft: backupCodesLeft(db, req.user.id),
+    sessions: db.prepare('SELECT COUNT(*) AS n FROM sessions WHERE user_id = ? AND expires_at > ?').get(req.user.id, Date.now()).n,
+    logins: db
+      .prepare("SELECT at, ip, action, detail FROM audit WHERE user_id = ? AND action IN ('login', 'login_fallido') ORDER BY id DESC LIMIT 8")
+      .all(req.user.id),
+    ...extra,
+  });
+
   app.get('/account', requireLogin, async (req, res) => {
     const me = accountData(req);
     let setup = null;
@@ -223,21 +262,38 @@ export function createApp({ db, wa, config }) {
       const secret = newSecret();
       setup = { secret, qr: await setupQr(secret, me.username) };
     }
-    res.render('account', { has2fa: Boolean(me.totp_secret), setup, error: null });
+    res.render('account', accountView(req, { has2fa: Boolean(me.totp_secret), setup }));
+  });
+
+  app.post('/account/backup-codes', requireLogin, (req, res) => {
+    const me = accountData(req);
+    if (!me.totp_secret || !verifyCode(me.totp_secret, req.body.code)) return back(res, '/account', 'Código incorrecto.', true);
+    const newCodes = newBackupCodes(db, req.user.id);
+    audit(db, { user: req.user, ip: req.ip, action: 'codigos_respaldo', detail: 'Generó códigos nuevos' });
+    res.render('account', accountView(req, { has2fa: true, setup: null, newCodes }));
+  });
+
+  // Cierra la sesión en todos los otros dispositivos (por si quedó abierta en otro lado).
+  app.post('/account/sessions/close', requireLogin, (req, res) => {
+    const r = db.prepare('DELETE FROM sessions WHERE user_id = ? AND token != ?').run(req.user.id, currentSession(req));
+    audit(db, { user: req.user, ip: req.ip, action: 'sesiones_cerradas', detail: `${r.changes} sesión(es)` });
+    back(res, '/account', r.changes ? `Se cerraron ${r.changes} sesión(es) en otros dispositivos.` : 'No había otras sesiones abiertas.');
   });
 
   app.post('/account/2fa/enable', requireLogin, async (req, res) => {
     const secret = String(req.body.secret || '');
     if (!/^[A-Z2-7]{32}$/.test(secret) || !verifyCode(secret, req.body.code)) {
       const me = accountData(req);
-      return res.status(400).render('account', {
+      return res.status(400).render('account', accountView(req, {
         has2fa: false,
         setup: { secret, qr: await setupQr(secret, me.username) },
         error: 'El código no coincide. Probá con el siguiente que muestre la app.',
-      });
+      }));
     }
     db.prepare('UPDATE users SET totp_secret = ? WHERE id = ?').run(secret, req.user.id);
-    back(res, '/account', 'Verificación en dos pasos activada.');
+    const newCodes = newBackupCodes(db, req.user.id);
+    audit(db, { user: req.user, ip: req.ip, action: 'dos_pasos', detail: 'Activó la verificación en dos pasos' });
+    res.render('account', accountView(req, { has2fa: true, setup: null, newCodes }));
   });
 
   app.post('/account/2fa/disable', requireLogin, (req, res) => {
@@ -246,6 +302,8 @@ export function createApp({ db, wa, config }) {
       return back(res, '/account', 'Código incorrecto.', true);
     }
     db.prepare('UPDATE users SET totp_secret = NULL WHERE id = ?').run(req.user.id);
+    db.prepare('DELETE FROM backup_codes WHERE user_id = ?').run(req.user.id);
+    audit(db, { user: req.user, ip: req.ip, action: 'dos_pasos', detail: 'Desactivó la verificación en dos pasos' });
     back(res, '/account', 'Verificación en dos pasos desactivada.');
   });
 
@@ -259,6 +317,7 @@ export function createApp({ db, wa, config }) {
     db.prepare('UPDATE users SET password_hash = ? WHERE id = ?').run(hashPassword(next), req.user.id);
     // Si alguien tenía la contraseña vieja y una sesión abierta, queda afuera.
     db.prepare('DELETE FROM sessions WHERE user_id = ? AND token != ?').run(req.user.id, currentSession(req));
+    audit(db, { user: req.user, ip: req.ip, action: 'contrasena', detail: 'Cambió su contraseña' });
     back(res, '/account', 'Contraseña cambiada. Se cerraron tus sesiones en otros dispositivos.');
   });
 
@@ -708,8 +767,22 @@ export function createApp({ db, wa, config }) {
     back(res, '/users', 'Contraseña cambiada.');
   });
 
+  // Superadmin de respaldo: otro administrador de la cuenta principal. Se pide
+  // la contraseña propia para que una sesión robada no pueda sumar superadmins.
+  app.post('/users/:userId/superadmin', requireSuperadmin, (req, res) => {
+    const id = Number(req.params.userId);
+    const target = db.prepare('SELECT id, username, role, superadmin FROM users WHERE id = ?').get(id);
+    const me = db.prepare('SELECT password_hash FROM users WHERE id = ?').get(req.user.id);
+    if (!checkPassword(String(req.body.password || ''), me.password_hash)) return back(res, '/users', 'Tu contraseña no es correcta.', true);
+    if (target.superadmin) return back(res, '/users', 'Ya es superadministrador.', true);
+    if (target.role !== 'admin') return back(res, '/users', 'Primero hacelo administrador.', true);
+    db.prepare('UPDATE users SET superadmin = 1 WHERE id = ?').run(id);
+    back(res, '/users', `${target.username} ahora es superadministrador de respaldo. Pedile que active la verificación en dos pasos.`);
+  });
+
   app.post('/users/:userId/reset-2fa', requireAdmin, (req, res) => {
     db.prepare('UPDATE users SET totp_secret = NULL WHERE id = ?').run(Number(req.params.userId));
+    db.prepare('DELETE FROM backup_codes WHERE user_id = ?').run(Number(req.params.userId));
     back(res, '/users', 'Se quitó la verificación en dos pasos. La persona puede volver a activarla en "Mi cuenta".');
   });
 
@@ -726,6 +799,19 @@ export function createApp({ db, wa, config }) {
     if (id === req.user.id) return back(res, '/users', 'No podés borrar tu propio usuario.', true);
     db.prepare('DELETE FROM users WHERE id = ?').run(id);
     back(res, '/users', 'Usuario borrado. Sus publicaciones programadas siguen en pie.');
+  });
+
+  // ---------- Actividad (superadministrador) ----------
+
+  app.get('/activity', requireSuperadmin, (req, res) => {
+    const rows = db
+      .prepare(
+        `SELECT a.*, acc.name AS account_name FROM audit a
+         LEFT JOIN users u ON u.id = a.user_id LEFT JOIN accounts acc ON acc.id = u.account_id
+         ORDER BY a.id DESC LIMIT 300`
+      )
+      .all();
+    res.render('activity', { rows });
   });
 
   // ---------- Mi plan (administrador del cliente) ----------
