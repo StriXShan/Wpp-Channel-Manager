@@ -1,0 +1,90 @@
+<%- include('partials/head', { title: 'Clientes' }) %>
+<div class="page-head"><h1>Clientes</h1></div>
+<p class="muted">Cada cliente tiene su propio administrador, que crea las subcuentas de su equipo. Todas comparten la fecha de vencimiento: al pasar, nadie de esa cuenta puede entrar y sus publicaciones programadas no salen, hasta que extiendas la fecha. Los números quedan vinculados, así que al renovar no hace falta escanear el QR de nuevo.</p>
+
+<section class="card">
+  <h2>Nuevo cliente</h2>
+  <form method="post" action="/clients" class="grid-form">
+    <label>Nombre del cliente <input name="name" required placeholder="Ej.: Agencia Pérez"></label>
+    <label>Usuario del administrador <input name="username" required autocomplete="off"></label>
+    <label>Contraseña <input name="password" type="password" minlength="8" required autocomplete="new-password"></label>
+    <label>Vence el <input name="expires_at" type="date" value="<%= defaultExpiry %>" required></label>
+    <label>Notas (opcional) <input name="notes" placeholder="Contacto, plan, lo que cobra…"></label>
+    <button class="primary">Crear cliente</button>
+  </form>
+  <p class="muted small">La cuenta se puede usar hasta el final del día elegido.</p>
+</section>
+
+<section class="card">
+  <h2>Cuentas <span class="muted">(<%= clients.length %>)</span></h2>
+  <table class="table">
+    <thead><tr><th>Cliente</th><th>Vencimiento</th><th>Uso</th><th></th></tr></thead>
+    <tbody>
+    <% clients.forEach(c => { %>
+      <tr>
+        <td>
+          <strong><%= c.name %></strong><% if (c.own) { %> <span class="muted">(tu cuenta)</span><% } %>
+          <div class="muted small">Admin: <%= c.admins || 'sin administrador' %></div>
+          <% if (c.notes) { %><div class="muted small"><%= c.notes %></div><% } %>
+        </td>
+        <td>
+          <% if (c.expires_at === null) { %>
+            <span class="badge state-open">No vence</span>
+          <% } else if (c.expired) { %>
+            <span class="badge state-unlinked">Vencida</span>
+            <div class="muted small">desde el <%= fmtDay(c.expires_at) %></div>
+          <% } else { %>
+            <span class="badge <%= c.daysLeft <= 7 ? 'state-warn' : 'state-open' %>"><%= c.daysLeft === 0 ? 'Vence hoy' : c.daysLeft === 1 ? 'Vence mañana' : 'Quedan ' + c.daysLeft + ' días' %></span>
+            <div class="muted small">hasta el <%= fmtDay(c.expires_at) %></div>
+          <% } %>
+        </td>
+        <td class="small">
+          <%= c.user_count %> usuario<%= c.user_count === 1 ? '' : 's' %> ·
+          <%= c.number_count %> número<%= c.number_count === 1 ? '' : 's' %> ·
+          <%= c.pending %> programada<%= c.pending === 1 ? '' : 's' %>
+        </td>
+        <td class="actions client-actions">
+          <% if (!c.own) { %>
+            <div class="row">
+              <% [30, 90, 365].forEach(d => { %>
+                <form method="post" action="/clients/<%= c.id %>/expiry"><input type="hidden" name="add_days" value="<%= d %>"><button>+<%= d === 365 ? '1 año' : d + ' días' %></button></form>
+              <% }) %>
+            </div>
+            <form method="post" action="/clients/<%= c.id %>/expiry" class="row">
+              <input type="date" name="expires_at" value="<%= c.expiresInput %>" required>
+              <button>Poner fecha</button>
+            </form>
+            <div class="row">
+              <% if (!c.expired) { %>
+                <form method="post" action="/clients/<%= c.id %>/expiry" onsubmit="return confirm('¿Bloquear a este cliente ahora? Se cierran sus sesiones y no se publica nada hasta que le pongas una fecha nueva.')"><input type="hidden" name="action" value="block"><button class="link danger">Bloquear ahora</button></form>
+              <% } %>
+              <% if (c.expires_at !== null) { %>
+                <form method="post" action="/clients/<%= c.id %>/expiry" onsubmit="return confirm('¿Dejar esta cuenta sin vencimiento?')"><input type="hidden" name="action" value="never"><button class="link">Sin vencimiento</button></form>
+              <% } %>
+            </div>
+          <% } %>
+          <details>
+            <summary>Editar datos</summary>
+            <form method="post" action="/clients/<%= c.id %>/rename" class="stack">
+              <label>Nombre <input name="name" value="<%= c.name %>" required></label>
+              <label>Notas <input name="notes" value="<%= c.notes %>"></label>
+              <button>Guardar</button>
+            </form>
+          </details>
+          <% if (!c.own) { %>
+            <details>
+              <summary class="danger">Borrar cliente</summary>
+              <form method="post" action="/clients/<%= c.id %>/delete" class="stack">
+                <span class="muted small">Se borran sus usuarios, números, canales, publicaciones e imágenes. No se puede deshacer. Escribí <strong><%= c.name %></strong> para confirmar.</span>
+                <input name="confirm" required autocomplete="off">
+                <button class="danger">Borrar para siempre</button>
+              </form>
+            </details>
+          <% } %>
+        </td>
+      </tr>
+    <% }) %>
+    </tbody>
+  </table>
+</section>
+<%- include('partials/foot') %>

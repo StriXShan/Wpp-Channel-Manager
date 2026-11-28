@@ -33,6 +33,9 @@
       <a href="/numbers" class="<%= path.startsWith('/numbers') ? 'active' : '' %>">Números y canales</a>
       <a href="/users" class="<%= path.startsWith('/users') ? 'active' : '' %>">Usuarios</a>
     <% } %>
+    <% if (user.superadmin) { %>
+      <a href="/clients" class="<%= path.startsWith('/clients') ? 'active' : '' %>">Clientes</a>
+    <% } %>
   </nav>
   <form method="post" action="/logout" class="logout">
     <button type="button" class="theme-toggle" onclick="toggleTheme()" title="Cambiar entre modo claro y oscuro" aria-label="Cambiar entre modo claro y oscuro"><span class="to-light">☀</span><span class="to-dark">☾</span></button>
@@ -44,5 +47,6 @@
 <button type="button" class="theme-toggle floating-toggle" onclick="toggleTheme()" title="Cambiar entre modo claro y oscuro" aria-label="Cambiar entre modo claro y oscuro"><span class="to-light">☀</span><span class="to-dark">☾</span></button>
 <% } %>
 <main class="<%= user ? '' : 'narrow' %>">
+<% if (accountNotice) { %><div class="notice warn"><%= accountNotice %></div><% } %>
 <% if (flash) { %><div class="notice ok"><%= flash %></div><% } %>
 <% if (flashError) { %><div class="notice error"><%= flashError %></div><% } %>

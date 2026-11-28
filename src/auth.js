@@ -1,5 +1,6 @@
 import crypto from 'node:crypto';
 import bcrypt from 'bcryptjs';
+import { isExpired } from './db.js';
 
 const SESSION_DAYS = 30;
 const COOKIE = 'sid';
@@ -43,7 +44,11 @@ export function destroySession(db, req, res) {
   res.clearCookie(COOKIE);
 }
 
-/** Carga req.user a partir de la cookie de sesión. */
+/**
+ * Carga req.user a partir de la cookie de sesión. Si la cuenta del cliente
+ * venció, la sesión se cierra: nadie de esa cuenta puede entrar hasta que el
+ * superadministrador extienda la fecha.
+ */
 export function loadUser(db) {
   return (req, res, next) => {
     const token = parseCookies(req.headers.cookie)[COOKIE];
@@ -51,12 +56,20 @@ export function loadUser(db) {
     if (token) {
       const row = db
         .prepare(
-          `SELECT u.id, u.username, u.name, u.role FROM sessions s
+          `SELECT u.id, u.username, u.name, u.role, u.superadmin, u.account_id,
+                  a.name AS account_name, a.expires_at AS account_expires_at
+           FROM sessions s
            JOIN users u ON u.id = s.user_id
+           JOIN accounts a ON a.id = u.account_id
            WHERE s.token = ? AND s.expires_at > ?`
         )
         .get(token, Date.now());
-      if (row) req.user = { ...row };
+      if (row && !row.superadmin && isExpired({ expires_at: row.account_expires_at })) {
+        db.prepare('DELETE FROM sessions WHERE token = ?').run(token);
+        req.accountExpired = true;
+      } else if (row) {
+        req.user = { ...row, superadmin: Boolean(row.superadmin) };
+      }
     }
     res.locals.user = req.user;
     next();
@@ -64,12 +77,18 @@ export function loadUser(db) {
 }
 
 export function requireLogin(req, res, next) {
-  if (!req.user) return res.redirect('/login');
+  if (!req.user) return res.redirect(req.accountExpired ? '/login?expired=1' : '/login');
   next();
 }
 
 export function requireAdmin(req, res, next) {
-  if (!req.user) return res.redirect('/login');
+  if (!req.user) return res.redirect(req.accountExpired ? '/login?expired=1' : '/login');
   if (req.user.role !== 'admin') return res.status(403).render('error', { message: 'Solo un administrador puede ver esta sección.' });
+  next();
+}
+
+export function requireSuperadmin(req, res, next) {
+  if (!req.user) return res.redirect('/login');
+  if (!req.user.superadmin) return res.status(403).render('error', { message: 'Solo el superadministrador puede ver esta sección.' });
   next();
 }

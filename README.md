@@ -56,6 +56,18 @@ El panel queda en el puerto 3000. Para crear el primer administrador necesitás 
 
 Para usarlo desde afuera conviene ponerle un dominio con HTTPS (por ejemplo con Caddy o Nginx delante) y configurar `SECURE_COOKIES=true`.
 
+## Clientes y vencimientos
+
+Para vender el panel a otras personas, cada cliente es una **cuenta** separada:
+
+- Quien instala el sistema (el que crea el primer usuario) es el **superadministrador**. En la sección *Clientes* crea cada cliente con su administrador y una fecha de vencimiento, y la extiende (+30 días, +90 días, +1 año o una fecha a mano), la bloquea en el momento o la deja sin vencimiento.
+- El administrador de cada cliente crea sus subcuentas en *Usuarios*. Todas comparten el vencimiento de su cuenta.
+- Cada cliente ve solo sus números, canales, publicaciones, biblioteca e imágenes. El superadministrador tampoco mezcla los datos de los clientes con los suyos.
+- Al pasar la fecha (al final de ese día), nadie de la cuenta puede entrar y sus publicaciones programadas no salen: se marcan como fallidas con el motivo. Los números quedan vinculados, así que al renovar no hay que escanear el QR de nuevo. Siete días antes, el panel del cliente muestra un aviso.
+- Al actualizar una instalación que ya tenía datos, todo lo existente pasa a la *Cuenta principal*, que no vence, y el primer administrador queda como superadministrador. No se pierde nada.
+
+La renovación es manual: el cobro se arregla por fuera del panel.
+
 ## Seguridad
 
 La carpeta `data/whatsapp` contiene las sesiones de los números: quien la tenga puede publicar como ellos. Tratala como una contraseña.

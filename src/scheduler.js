@@ -47,8 +47,10 @@ export class Scheduler {
   duePosts() {
     return this.db
       .prepare(
-        `SELECT p.*, c.jid, c.number_id FROM posts p
+        `SELECT p.*, c.jid, c.number_id, a.expires_at AS account_expires_at FROM posts p
          JOIN channels c ON c.id = p.channel_id
+         JOIN numbers n ON n.id = c.number_id
+         LEFT JOIN accounts a ON a.id = n.account_id
          WHERE p.status = 'scheduled' AND p.scheduled_at <= ?
          ORDER BY p.scheduled_at, p.id`
       )
@@ -61,6 +63,11 @@ export class Scheduler {
     try {
       let first = true;
       for (const post of this.duePosts()) {
+        // Cuenta de cliente vencida: no se publica nada hasta que la renueven.
+        if (post.account_expires_at !== null && post.account_expires_at !== undefined && post.account_expires_at < this.now()) {
+          this.fail(post.id, 'La cuenta estaba vencida a la hora de publicar. Cuando se renueve, reprogramala.');
+          continue;
+        }
         const lateMs = this.now() - post.scheduled_at;
         if (!this.wa.isConnected(post.number_id)) {
           if (lateMs > this.maxDelayMinutes * 60000) {

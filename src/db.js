@@ -48,6 +48,20 @@ CREATE TABLE IF NOT EXISTS posts (
   updated_at INTEGER NOT NULL
 );
 CREATE INDEX IF NOT EXISTS posts_due ON posts (status, scheduled_at);
+CREATE TABLE IF NOT EXISTS accounts (
+  id INTEGER PRIMARY KEY,
+  name TEXT NOT NULL,
+  -- Último instante en que la cuenta puede usarse. NULL = no vence.
+  expires_at INTEGER,
+  notes TEXT NOT NULL DEFAULT '',
+  created_at INTEGER NOT NULL
+);
+-- Qué cliente subió cada imagen, para no mostrarla a otros clientes.
+CREATE TABLE IF NOT EXISTS uploads (
+  name TEXT PRIMARY KEY,
+  account_id INTEGER NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
+  created_at INTEGER NOT NULL
+);
 `;
 
 export function openDb(dbPath) {
@@ -62,10 +76,46 @@ export function openDb(dbPath) {
   if (!postCols.includes('poll_correct')) db.exec('ALTER TABLE posts ADD COLUMN poll_correct INTEGER');
   // Texto opcional al pie de la imagen que va arriba de una encuesta.
   if (!postCols.includes('image_caption')) db.exec('ALTER TABLE posts ADD COLUMN image_caption TEXT');
+  migrateAccounts(db);
   // Si el proceso se cortó en medio de un envío no sabemos si salió: se marca
   // como fallida para que alguien revise el canal antes de reintentar.
   db.prepare(
     "UPDATE posts SET status = 'failed', error = 'El sistema se reinició durante el envío. Revisá el canal antes de reintentar.' WHERE status = 'sending'"
   ).run();
   return db;
+}
+
+/**
+ * Cuentas de cliente. Todo lo que existía antes (usuarios, números, imágenes)
+ * pasa a la "Cuenta principal", que no vence, y el primer administrador queda
+ * como superadministrador: el único que crea clientes y les extiende la fecha.
+ */
+function migrateAccounts(db) {
+  const cols = (t) => db.prepare(`PRAGMA table_info(${t})`).all().map((c) => c.name);
+  if (!cols('users').includes('account_id')) {
+    db.exec('ALTER TABLE users ADD COLUMN account_id INTEGER REFERENCES accounts(id) ON DELETE CASCADE');
+  }
+  if (!cols('users').includes('superadmin')) db.exec('ALTER TABLE users ADD COLUMN superadmin INTEGER NOT NULL DEFAULT 0');
+  if (!cols('numbers').includes('account_id')) {
+    db.exec('ALTER TABLE numbers ADD COLUMN account_id INTEGER REFERENCES accounts(id) ON DELETE CASCADE');
+  }
+  const orphans =
+    db.prepare('SELECT COUNT(*) AS n FROM users WHERE account_id IS NULL').get().n +
+    db.prepare('SELECT COUNT(*) AS n FROM numbers WHERE account_id IS NULL').get().n;
+  if (!orphans) return;
+  let main = db.prepare('SELECT id FROM accounts ORDER BY id LIMIT 1').get();
+  if (!main) {
+    main = { id: db.prepare("INSERT INTO accounts (name, expires_at, created_at) VALUES ('Cuenta principal', NULL, ?)").run(Date.now()).lastInsertRowid };
+  }
+  db.prepare('UPDATE users SET account_id = ? WHERE account_id IS NULL').run(main.id);
+  db.prepare('UPDATE numbers SET account_id = ? WHERE account_id IS NULL').run(main.id);
+  db.prepare('INSERT OR IGNORE INTO uploads (name, account_id, created_at) SELECT image_path, ?, ? FROM posts WHERE image_path IS NOT NULL').run(main.id, Date.now());
+  if (!db.prepare('SELECT COUNT(*) AS n FROM users WHERE superadmin = 1').get().n) {
+    db.prepare("UPDATE users SET superadmin = 1 WHERE id = (SELECT MIN(id) FROM users WHERE role = 'admin')").run();
+  }
+}
+
+/** Una cuenta está vencida cuando pasó su fecha. La de un superadmin nunca. */
+export function isExpired(account, now = Date.now()) {
+  return Boolean(account && account.expires_at !== null && account.expires_at !== undefined && account.expires_at < now);
 }
