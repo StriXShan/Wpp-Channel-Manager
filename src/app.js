@@ -15,7 +15,7 @@ import {
   requireLogin,
   requireSuperadmin,
 } from './auth.js';
-import { isExpired } from './db.js';
+import { getSetting, isExpired, planSummary, setSetting, userSeats } from './db.js';
 import { stripImageMetadata } from './images.js';
 import { newSecret, setupQr, verifyCode } from './totp.js';
 import { LoginLimiter, sameOrigin, securityHeaders } from './security.js';
@@ -589,7 +589,7 @@ export function createApp({ db, wa, config }) {
          FROM users u WHERE u.account_id = ? ORDER BY u.username`
       )
       .all(req.user.account_id);
-    res.render('users', { users });
+    res.render('users', { users, seats: userSeats(db, req.user.account_id) });
   });
 
   app.post('/users', requireAdmin, (req, res) => {
@@ -597,6 +597,10 @@ export function createApp({ db, wa, config }) {
     const role = req.body.role === 'admin' ? 'admin' : 'editor';
     if (!username || !password || password.length < 8) {
       return back(res, '/users', 'Completá todos los campos. La contraseña necesita al menos 8 caracteres.', true);
+    }
+    const seats = userSeats(db, req.user.account_id);
+    if (seats.full) {
+      return back(res, '/users', `Tu plan incluye ${seats.limit} usuario${seats.limit === 1 ? '' : 's'} y ya los usaste. Para sumar otro, pedí un usuario extra a quien te dio el acceso.`, true);
     }
     try {
       // Las subcuentas quedan en la misma cuenta y comparten su vencimiento.
@@ -647,6 +651,21 @@ export function createApp({ db, wa, config }) {
     back(res, '/users', 'Usuario borrado. Sus publicaciones programadas siguen en pie.');
   });
 
+  // ---------- Mi plan (administrador del cliente) ----------
+  // Ve su propio plan y a quién pedirle cambios; nunca a otros clientes.
+
+  app.get('/plan', requireAdmin, (req, res) => {
+    if (req.user.superadmin) return res.redirect('/clients');
+    const acc = db.prepare('SELECT * FROM accounts WHERE id = ?').get(req.user.account_id);
+    res.render('plan', {
+      account: acc,
+      plan: planSummary(acc),
+      seats: userSeats(db, acc.id),
+      daysLeft: acc.expires_at === null ? null : daysUntil(acc.expires_at),
+      contact: getSetting(db, 'contact'),
+    });
+  });
+
   // ---------- Clientes (superadministrador) ----------
   // Cada cliente es una cuenta con su propio administrador, sus subcuentas,
   // números, canales y publicaciones. Al pasar la fecha de vencimiento nadie
@@ -667,6 +686,28 @@ export function createApp({ db, wa, config }) {
     return new Date(d.getFullYear(), d.getMonth(), d.getDate() + days + 1).getTime() - 1;
   };
 
+  // Plan base: el administrador del cliente más 2 usuarios. Cada extra se suma a mano.
+  const DEFAULT_USER_LIMIT = 2;
+  const readLimit = (v) => {
+    if (v === '' || v === null || v === undefined) return NaN;
+    const n = Number(v);
+    return Number.isInteger(n) && n >= 0 && n <= 100 ? n : NaN;
+  };
+
+  // Precios en dólares, opcionales. "25", "25.5" o "25,5".
+  const readMoney = (v) => {
+    const t = String(v ?? '').trim().replace(',', '.');
+    if (!t) return null;
+    const n = Number(t);
+    return Number.isFinite(n) && n >= 0 && n < 1e6 ? Math.round(n * 100) / 100 : NaN;
+  };
+  const readPlan = (b) => {
+    const price = readMoney(b.plan_price);
+    const extraPrice = readMoney(b.extra_user_price);
+    if (Number.isNaN(price) || Number.isNaN(extraPrice)) return { error: 'Revisá los precios: tienen que ser números (por ejemplo 25 o 9,99).' };
+    return { name: String(b.plan_name || '').trim().slice(0, 60) || null, price, extraPrice };
+  };
+
   const getClient = (id) =>
     db
       .prepare('SELECT a.*, EXISTS (SELECT 1 FROM users u WHERE u.account_id = a.id AND u.superadmin = 1) AS own FROM accounts a WHERE a.id = ?')
@@ -680,6 +721,7 @@ export function createApp({ db, wa, config }) {
           EXISTS (SELECT 1 FROM users u WHERE u.account_id = a.id AND u.superadmin = 1) AS own,
           (SELECT group_concat(username, ', ') FROM users u WHERE u.account_id = a.id AND u.role = 'admin') AS admins,
           (SELECT COUNT(*) FROM users u WHERE u.account_id = a.id) AS user_count,
+          MAX((SELECT COUNT(*) FROM users u WHERE u.account_id = a.id) - 1, 0) AS seats_used,
           (SELECT COUNT(*) FROM numbers n WHERE n.account_id = a.id) AS number_count,
           (SELECT COUNT(*) FROM posts p JOIN channels c ON c.id = p.channel_id JOIN numbers n ON n.id = c.number_id
              WHERE n.account_id = a.id AND p.status = 'scheduled') AS pending
@@ -688,11 +730,47 @@ export function createApp({ db, wa, config }) {
       .all()
       .map((c) => ({
         ...c,
+        plan: planSummary(c),
         expired: isExpired(c, now),
         daysLeft: c.expires_at === null ? null : daysUntil(c.expires_at),
         expiresInput: c.expires_at === null ? '' : toDateInput(c.expires_at),
       }));
-    res.render('clients', { clients, defaultExpiry: toDateInput(addDays(now, 30)) });
+    // Lo que se factura por mes: clientes al día con precio cargado.
+    const active = clients.filter((c) => !c.own && !c.expired);
+    const billing = {
+      total: Math.round(active.reduce((sum, c) => sum + (c.plan.total ?? 0), 0) * 100) / 100,
+      active: active.length,
+      expired: clients.filter((c) => !c.own && c.expired).length,
+      soon: active.filter((c) => c.daysLeft !== null && c.daysLeft <= 7).length,
+    };
+    const plans = db.prepare('SELECT * FROM plans ORDER BY price, name').all();
+    res.render('clients', { clients, plans, billing, defaultExpiry: toDateInput(addDays(now, 30)), contact: getSetting(db, 'contact') });
+  });
+
+  app.post('/plans', requireSuperadmin, (req, res) => {
+    const plan = readPlan(req.body);
+    const users = readLimit(req.body.users);
+    if (plan.error) return back(res, '/clients', plan.error, true);
+    if (!plan.name) return back(res, '/clients', 'Poné un nombre para el plan.', true);
+    if (Number.isNaN(users)) return back(res, '/clients', 'Los usuarios incluidos tienen que ser un número de 0 a 100.', true);
+    const id = Number(req.body.id);
+    if (id) {
+      db.prepare('UPDATE plans SET name = ?, price = ?, users = ?, extra_user_price = ? WHERE id = ?').run(plan.name, plan.price, users, plan.extraPrice, id);
+      return back(res, '/clients', `Plan "${plan.name}" guardado. Los clientes que ya lo tienen siguen con sus valores.`);
+    }
+    db.prepare('INSERT INTO plans (name, price, users, extra_user_price, created_at) VALUES (?, ?, ?, ?, ?)').run(plan.name, plan.price, users, plan.extraPrice, Date.now());
+    back(res, '/clients', `Plan "${plan.name}" creado.`);
+  });
+
+  app.post('/plans/:id/delete', requireSuperadmin, (req, res) => {
+    db.prepare('DELETE FROM plans WHERE id = ?').run(Number(req.params.id));
+    back(res, '/clients', 'Plan borrado. Los clientes que lo tenían no cambian.');
+  });
+
+  // Cómo te contactan los clientes para renovar o sumar usuarios (lo ven en "Mi plan").
+  app.post('/clients/contact', requireSuperadmin, (req, res) => {
+    setSetting(db, 'contact', String(req.body.contact || '').trim().slice(0, 300));
+    back(res, '/clients', 'Contacto guardado. Tus clientes lo ven en "Mi plan".');
   });
 
   app.post('/clients', requireSuperadmin, (req, res) => {
@@ -704,14 +782,21 @@ export function createApp({ db, wa, config }) {
       return back(res, '/clients', 'Completá nombre, usuario y contraseña (mínimo 8 caracteres).', true);
     }
     if (Number.isNaN(expires)) return back(res, '/clients', 'Elegí la fecha de vencimiento.', true);
+    const limit = readLimit(req.body.user_limit ?? DEFAULT_USER_LIMIT);
+    if (Number.isNaN(limit)) return back(res, '/clients', 'La cantidad de usuarios tiene que ser un número de 0 a 100.', true);
+    const plan = readPlan(req.body);
+    if (plan.error) return back(res, '/clients', plan.error, true);
     if (db.prepare('SELECT 1 FROM users WHERE username = ?').get(username)) {
       return back(res, '/clients', 'Ya existe un usuario con ese nombre de usuario.', true);
     }
     db.exec('BEGIN');
     try {
       const acc = db
-        .prepare('INSERT INTO accounts (name, expires_at, notes, created_at) VALUES (?, ?, ?, ?)')
-        .run(name, expires, String(req.body.notes || '').trim(), Date.now()).lastInsertRowid;
+        .prepare(
+          `INSERT INTO accounts (name, expires_at, notes, user_limit, plan_name, plan_price, plan_users, extra_user_price, created_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`
+        )
+        .run(name, expires, String(req.body.notes || '').trim(), limit, plan.name, plan.price, limit, plan.extraPrice, Date.now()).lastInsertRowid;
       db.prepare("INSERT INTO users (username, name, password_hash, role, account_id, created_at) VALUES (?, ?, ?, 'admin', ?, ?)").run(
         username, username, hashPassword(password), acc, Date.now()
       );
@@ -748,11 +833,35 @@ export function createApp({ db, wa, config }) {
     back(res, '/clients', msg);
   });
 
+  app.post('/clients/:id/users', requireSuperadmin, (req, res) => {
+    const client = getClient(req.params.id);
+    if (!client) return res.status(404).render('error', { message: 'No existe ese cliente.' });
+    if (client.own) return back(res, '/clients', 'Tu propia cuenta no tiene límite de usuarios.', true);
+    const current = client.user_limit ?? DEFAULT_USER_LIMIT;
+    const limit = req.body.step ? Math.max(0, current + (Number(req.body.step) > 0 ? 1 : -1)) : readLimit(req.body.user_limit);
+    if (Number.isNaN(limit) || limit > 100) return back(res, '/clients', 'La cantidad de usuarios tiene que ser un número de 0 a 100.', true);
+    db.prepare('UPDATE accounts SET user_limit = ? WHERE id = ?').run(limit, client.id);
+    const { used } = userSeats(db, client.id);
+    const extra = used > limit ? ` Ya tiene ${used}: no se borra ninguno, pero no puede crear más hasta bajar de ${limit}.` : '';
+    back(res, '/clients', `"${client.name}" puede tener ${limit} usuario${limit === 1 ? '' : 's'} además de su administrador.${extra}`);
+  });
+
   app.post('/clients/:id/rename', requireSuperadmin, (req, res) => {
     const client = getClient(req.params.id);
     const name = String(req.body.name || '').trim();
     if (!client || !name) return back(res, '/clients', 'Poné un nombre.', true);
     db.prepare('UPDATE accounts SET name = ?, notes = ? WHERE id = ?').run(name, String(req.body.notes || '').trim(), client.id);
+    if (!client.own) {
+      const plan = readPlan(req.body);
+      const included = readLimit(req.body.plan_users);
+      if (plan.error) return back(res, '/clients', plan.error, true);
+      if (Number.isNaN(included)) return back(res, '/clients', 'Los usuarios incluidos tienen que ser un número de 0 a 100.', true);
+      // Si suben los incluidos, el límite acompaña para no perder los extras ya pagos.
+      const limit = Math.max(client.user_limit ?? included, included);
+      db.prepare('UPDATE accounts SET plan_name = ?, plan_price = ?, extra_user_price = ?, plan_users = ?, user_limit = ? WHERE id = ?').run(
+        plan.name, plan.price, plan.extraPrice, included, limit, client.id
+      );
+    }
     back(res, '/clients', 'Datos del cliente guardados.');
   });
 

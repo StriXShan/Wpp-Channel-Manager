@@ -33,6 +33,9 @@
       <a href="/numbers" class="<%= path.startsWith('/numbers') ? 'active' : '' %>">Números y canales</a>
       <a href="/users" class="<%= path.startsWith('/users') ? 'active' : '' %>">Usuarios</a>
     <% } %>
+    <% if (user.role === 'admin' && !user.superadmin) { %>
+      <a href="/plan" class="<%= path.startsWith('/plan') ? 'active' : '' %>">Mi plan</a>
+    <% } %>
     <% if (user.superadmin) { %>
       <a href="/clients" class="<%= path.startsWith('/clients') ? 'active' : '' %>">Clientes</a>
     <% } %>

@@ -1,5 +1,11 @@
 <%- include('partials/head', { title: 'Usuarios' }) %>
 <div class="page-head"><h1>Usuarios</h1></div>
+<% if (seats.limit !== null) { %>
+  <div class="notice <%= seats.full ? 'warn' : '' %>">
+    Tu plan incluye <strong><%= seats.limit %></strong> usuario<%= seats.limit === 1 ? '' : 's' %> además del administrador principal. Usás <strong><%= seats.used %></strong>.
+    <% if (seats.full) { %>Para sumar otro, pedí un usuario extra (ver <a href="/plan">Mi plan</a>).<% } %>
+  </div>
+<% } %>
 
 <% const groups = [
   { role: 'admin', title: 'Administradores', desc: 'Ven las publicaciones de todos y manejan números, canales y usuarios.', add: 'Agregar administrador', empty: '' },
@@ -51,6 +57,7 @@
   </table>
   <% } %>
 
+  <% if (!seats.full) { %>
   <details class="add-user">
     <summary><%= g.add %></summary>
     <form method="post" action="/users" class="grid-form">
@@ -60,6 +67,7 @@
       <button class="primary">Crear</button>
     </form>
   </details>
+  <% } %>
 </section>
 <% }) %>
 <%- include('partials/foot') %>

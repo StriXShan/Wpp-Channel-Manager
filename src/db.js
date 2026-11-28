@@ -99,6 +99,26 @@ function migrateAccounts(db) {
   if (!cols('numbers').includes('account_id')) {
     db.exec('ALTER TABLE numbers ADD COLUMN account_id INTEGER REFERENCES accounts(id) ON DELETE CASCADE');
   }
+  // Cuántos usuarios puede tener el cliente además de su administrador
+  // principal (el que creó el superadmin). NULL = sin límite.
+  if (!cols('accounts').includes('user_limit')) db.exec('ALTER TABLE accounts ADD COLUMN user_limit INTEGER');
+  // Plan que paga el cliente (solo informativo: el cobro es por fuera).
+  // plan_users = usuarios incluidos en el precio; lo que pase de ahí son extras.
+  for (const [col, type] of [['plan_name', 'TEXT'], ['plan_price', 'REAL'], ['plan_users', 'INTEGER'], ['extra_user_price', 'REAL']]) {
+    if (!cols('accounts').includes(col)) db.exec(`ALTER TABLE accounts ADD COLUMN ${col} ${type}`);
+  }
+  db.exec('CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT NOT NULL)');
+  // Planes modelo que el superadmin arma para no cargar los precios cada vez.
+  // Al asignarlo, los valores se copian al cliente: cambiar un plan modelo no
+  // cambia lo que ya paga cada uno.
+  db.exec(`CREATE TABLE IF NOT EXISTS plans (
+    id INTEGER PRIMARY KEY,
+    name TEXT NOT NULL,
+    price REAL,
+    users INTEGER NOT NULL DEFAULT 2,
+    extra_user_price REAL,
+    created_at INTEGER NOT NULL
+  )`);
   const orphans =
     db.prepare('SELECT COUNT(*) AS n FROM users WHERE account_id IS NULL').get().n +
     db.prepare('SELECT COUNT(*) AS n FROM numbers WHERE account_id IS NULL').get().n;
@@ -114,6 +134,31 @@ function migrateAccounts(db) {
     db.prepare("UPDATE users SET superadmin = 1 WHERE id = (SELECT MIN(id) FROM users WHERE role = 'admin')").run();
   }
 }
+
+/**
+ * Lugares de usuario de una cuenta: el administrador principal no cuenta, así
+ * que un cliente con límite 2 tiene su admin más 2 usuarios.
+ */
+export function userSeats(db, accountId) {
+  const acc = db.prepare('SELECT user_limit FROM accounts WHERE id = ?').get(accountId);
+  const used = Math.max(0, db.prepare('SELECT COUNT(*) AS n FROM users WHERE account_id = ?').get(accountId).n - 1);
+  const limit = acc?.user_limit ?? null;
+  return { used, limit, full: limit !== null && used >= limit };
+}
+
+/** Resumen del plan de una cuenta: incluidos, extras y total por mes. */
+export function planSummary(acc) {
+  const included = acc.plan_users ?? acc.user_limit ?? 0;
+  const extras = acc.user_limit === null || acc.user_limit === undefined ? 0 : Math.max(0, acc.user_limit - included);
+  const base = acc.plan_price ?? null;
+  const extraPrice = acc.extra_user_price ?? null;
+  const total = base === null ? null : base + extras * (extraPrice ?? 0);
+  return { name: acc.plan_name || null, base, extraPrice, included, extras, total };
+}
+
+export const getSetting = (db, key) => db.prepare('SELECT value FROM settings WHERE key = ?').get(key)?.value ?? '';
+export const setSetting = (db, key, value) =>
+  db.prepare('INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value').run(key, value);
 
 /** Una cuenta está vencida cuando pasó su fecha. La de un superadmin nunca. */
 export function isExpired(account, now = Date.now()) {
