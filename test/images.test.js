@@ -24,3 +24,18 @@ test('borra la ubicación y demás datos EXIF de las fotos', async () => {
   assert.equal(after.orientation, undefined);
   assert.deepEqual([after.width, after.height], [20, 40], 'aplica la rotación antes de borrar');
 });
+
+test('rechaza archivos que no son JPEG, PNG ni WEBP aunque digan .jpg', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'wcm-magic-'));
+  const svg = path.join(dir, 'falso.jpg');
+  fs.writeFileSync(svg, '<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10"/>');
+  await assert.rejects(stripImageMetadata(svg, 'image/jpeg'));
+  const heic = path.join(dir, 'falso2.jpg');
+  fs.writeFileSync(heic, Buffer.concat([Buffer.from([0, 0, 0, 0x18]), Buffer.from('ftypheic'), Buffer.alloc(32)]));
+  await assert.rejects(stripImageMetadata(heic, 'image/jpeg'));
+  // Un PNG real con mimetype equivocado se acepta y sigue siendo PNG.
+  const png = path.join(dir, 'ok.jpg');
+  await sharp({ create: { width: 4, height: 4, channels: 3, background: 'red' } }).png().toFile(png);
+  await stripImageMetadata(png, 'image/jpeg');
+  assert.equal((await sharp(png).metadata()).format, 'png');
+});
