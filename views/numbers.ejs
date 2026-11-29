@@ -6,7 +6,9 @@
   <h2>Agregar un número</h2>
   <p class="muted">Usá números dedicados a esto, no tu WhatsApp personal. Vas a necesitar el celular de ese número para escanear el QR.</p>
   <% if (limit !== null) { %>
-    <p class="small">Cada usuario puede tener hasta <strong><%= limit %></strong> número<%= limit === 1 ? '' : 's' %> a su nombre. Vos tenés <strong><%= mine %></strong>.</p>
+    <p class="small">Podés tener hasta <strong><%= limit %></strong> número<%= limit === 1 ? '' : 's' %><%= user.role === 'admin' ? ', sumando los tuyos y los de toda la cuenta' : ' a tu nombre' %>. Tenés <strong><%= mine %></strong>.</p>
+  <% } else { %>
+    <p class="small">Como superadministrador no tenés límite de números. El resto de los usuarios sí.</p>
   <% } %>
   <% if (canAdd) { %>
   <form method="post" action="/numbers" class="row">

@@ -664,7 +664,13 @@ export function createApp({ db, wa, config }) {
   // cliente) y ve solo los suyos. El admin ve y maneja todos los de la cuenta,
   // y puede dejarlos "de toda la cuenta" para que los use todo el equipo.
 
-  const numberLimit = (accountId) => db.prepare('SELECT numbers_per_user FROM accounts WHERE id = ?').get(accountId)?.numbers_per_user ?? null;
+  // El único sin tope de números es el superadministrador. Todos los demás,
+  // incluidos los usuarios de la cuenta principal, tienen el de su cuenta (2 si no se fijó otro).
+  const numberLimit = (userId) => {
+    const u = db.prepare('SELECT u.superadmin, a.numbers_per_user FROM users u JOIN accounts a ON a.id = u.account_id WHERE u.id = ?').get(userId);
+    if (!u || u.superadmin) return null;
+    return u.numbers_per_user ?? DEFAULT_NUMBERS_PER_USER;
+  };
   // Los números "de toda la cuenta" los carga un admin, así que cuentan en su tope.
   const ownedCount = (userId) => {
     const u = db.prepare('SELECT role, account_id FROM users WHERE id = ?').get(userId);
@@ -692,7 +698,7 @@ export function createApp({ db, wa, config }) {
       status: wa.status(n.id),
       channels: db.prepare('SELECT * FROM channels WHERE number_id = ? ORDER BY name').all(n.id),
     }));
-    const limit = numberLimit(req.user.account_id);
+    const limit = numberLimit(req.user.id);
     const mine = ownedCount(req.user.id);
     const expired = isExpired(db.prepare('SELECT expires_at FROM accounts WHERE id = ?').get(req.user.account_id));
     res.render('numbers', {
@@ -708,7 +714,7 @@ export function createApp({ db, wa, config }) {
   app.post('/numbers', requireLogin, async (req, res) => {
     const label = String(req.body.label || '').trim();
     if (!label) return back(res, '/numbers', 'Poné un nombre para reconocer el número.', true);
-    const limit = numberLimit(req.user.account_id);
+    const limit = numberLimit(req.user.id);
     // El admin puede cargarlo para toda la cuenta (sin dueño) o a su nombre;
     // el resto, siempre a su nombre.
     const owner = req.user.role === 'admin' && req.body.owner !== 'me' ? null : req.user.id;
@@ -723,17 +729,16 @@ export function createApp({ db, wa, config }) {
     const number = getNumber(req.params.id, req.user);
     if (!number) return res.status(404).render('error', { message: 'No existe ese número.' });
     let owner = null;
-    const limit = numberLimit(req.user.account_id);
-    const full = (userId) => limit !== null && ownedCount(userId) >= limit;
+    const full = (userId) => numberLimit(userId) !== null && ownedCount(userId) >= numberLimit(userId);
     if (req.body.owner && req.body.owner !== 'account') {
       const u = db.prepare('SELECT id, username, role FROM users WHERE id = ? AND account_id = ?').get(Number(req.body.owner), req.user.account_id);
       if (!u) return back(res, '/numbers', 'Elegí un usuario de tu cuenta.', true);
       // Si ya le contaba (es suyo, o es de toda la cuenta y él es admin), no cambia su tope.
       const alreadyCounted = u.id === number.owner_id || (u.role === 'admin' && number.owner_id === null);
-      if (!alreadyCounted && full(u.id)) return back(res, '/numbers', `${u.username} ya tiene ${limit} número${limit === 1 ? '' : 's'}.`, true);
+      if (!alreadyCounted && full(u.id)) return back(res, '/numbers', `${u.username} ya tiene ${numberLimit(u.id)} número${numberLimit(u.id) === 1 ? '' : 's'}, su máximo.`, true);
       owner = u.id;
     } else if (number.owner_id !== null && number.owner_id !== req.user.id && full(req.user.id)) {
-      return back(res, '/numbers', `Los números de toda la cuenta cuentan en tu tope y ya tenés ${limit}.`, true);
+      return back(res, '/numbers', `Los números de toda la cuenta cuentan en tu tope y ya tenés ${numberLimit(req.user.id)}.`, true);
     }
     db.prepare('UPDATE numbers SET owner_id = ? WHERE id = ?').run(owner, number.id);
     back(res, '/numbers', owner === null ? `"${number.label}" ahora es de toda la cuenta.` : `"${number.label}" ahora es de un solo usuario.`);

@@ -119,6 +119,20 @@ test('números por usuario y pausa de cuentas vencidas', async (t) => {
   await req('POST', `/users/${admin1Id}/delete`, { cookie: viejo });
   assert.ok(await login('admin1'), 'el primer admin sigue con su contraseña');
 
+  // El único sin tope es el superadmin: en la cuenta principal el resto también tiene 2.
+  for (const l of ['J1', 'J2', 'J3']) await req('POST', '/numbers', { body: { label: l, owner: 'me' }, cookie: boss });
+  assert.ok(numberOf('J3'), 'el superadmin no tiene límite');
+  await req('POST', '/users', { body: { username: 'ana', password: 'secreto123', role: 'editor' }, cookie: boss });
+  const ana = await login('ana');
+  for (const l of ['A1', 'A2', 'A3']) await req('POST', '/numbers', { body: { label: l }, cookie: ana });
+  assert.equal(numberOf('A3'), undefined, 'contenidos de la cuenta principal también tiene tope');
+  // Un cliente sin número fijado (de una versión anterior) queda en 2, no sin límite.
+  db.prepare('UPDATE accounts SET numbers_per_user = NULL WHERE id = ?').run(acc.id);
+  const marioNums = ['M1', 'M2', 'M3'];
+  for (const l of marioNums) await req('POST', '/numbers', { body: { label: l }, cookie: mario });
+  assert.equal(numberOf('M3'), undefined);
+  db.prepare('UPDATE accounts SET numbers_per_user = 2 WHERE id = ?').run(acc.id);
+
   // Bloquear la cuenta pausa sus números (sin desvincularlos); renovarla los reconecta.
   db.prepare("INSERT INTO numbers (label, account_id, created_at) VALUES ('Del jefe', 1, 0)").run();
   await req('POST', `/clients/${acc.id}/expiry`, { body: { action: 'block' }, cookie: boss });
