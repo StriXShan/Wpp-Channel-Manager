@@ -16,6 +16,7 @@
     <label>Notas (opcional) <input name="notes" placeholder="Contacto, lo que paga…"></label>
     <label>Usuarios para su equipo <input name="user_limit" type="number" min="0" max="100" value="2" required></label>
     <label>Números por usuario <input name="numbers_per_user" type="number" min="0" max="100" value="2" required></label>
+    <label>Espacio para imágenes (MB) <input name="storage_mb" type="number" min="1" max="100000" value="200" required></label>
     <label>Se desactiva sola el (opcional) <input name="expires_at" type="date"></label>
     <button class="primary">Crear cliente</button>
   </form>
@@ -52,7 +53,8 @@
             Admin + <strong class="<%= c.seats_used > c.user_limit ? 'error-text' : '' %>"><%= c.seats_used %> de <%= c.user_limit %></strong> usuarios ·
           <% } %>
           <%= c.number_count %> número<%= c.number_count === 1 ? '' : 's' %><% if (!c.own) { %> (hasta <%= c.numbers_per_user ?? 2 %> por usuario)<% } else { %> (vos sin límite, el resto de tu equipo hasta <%= c.numbers_per_user ?? 2 %>)<% } %> ·
-          <%= c.pending %> programada<%= c.pending === 1 ? '' : 's' %>
+          <%= c.pending %> programada<%= c.pending === 1 ? '' : 's' %> ·
+          <span class="<%= c.storage.full ? 'error-text' : '' %>">imágenes: <%= c.storage.usedMb %> MB<%= c.storage.limitMb === null ? ' (sin límite)' : ' de ' + c.storage.limitMb + ' MB' %></span>
         </td>
         <td class="actions client-actions">
           <% if (!c.own) { %>
@@ -90,6 +92,7 @@
               <% if (!c.own) { %>
                 <label>Usuarios para su equipo <input name="user_limit" type="number" min="0" max="100" value="<%= c.user_limit ?? '' %>" required></label>
                 <label>Números por usuario <input name="numbers_per_user" type="number" min="0" max="100" value="<%= c.numbers_per_user ?? 2 %>" required></label>
+                <label>Espacio para imágenes (MB) <input name="storage_mb" type="number" min="1" max="100000" value="<%= c.storage_mb ?? 200 %>" required></label>
               <% } else { %>
                 <label>Números por usuario de tu equipo (vos no tenés tope) <input name="numbers_per_user" type="number" min="0" max="100" value="<%= c.numbers_per_user ?? 2 %>" required></label>
               <% } %>

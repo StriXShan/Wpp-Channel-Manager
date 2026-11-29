@@ -197,3 +197,9 @@ code { background: var(--bg); padding: 1px 6px; border-radius: 6px; font-size: .
 .alert-item p { margin: 4px 0 6px; }
 .alert-item.read { opacity: .65; }
 button.danger:not(.link) { background: var(--danger); border-color: var(--danger); color: #fff; }
+.meter { display: block; width: 100%; height: 6px; margin: 6px 0; border: 0; border-radius: 99px; background: var(--line); accent-color: var(--accent); appearance: none; }
+.meter::-webkit-progress-bar { background: var(--line); border-radius: 99px; }
+.meter::-webkit-progress-value { background: var(--accent); border-radius: 99px; }
+.meter::-moz-progress-bar { background: var(--accent); border-radius: 99px; }
+.notice.error .meter::-webkit-progress-value { background: var(--danger); }
+.notice.error .meter::-moz-progress-bar { background: var(--danger); }

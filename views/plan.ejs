@@ -14,6 +14,7 @@
       </td></tr>
       <tr><th>Usuarios para tu equipo</th><td><%= seats.used %><% if (seats.limit !== null) { %> de <%= seats.limit %><% } %>, sin contarte a vos · <a href="/users">Ver usuarios</a></td></tr>
       <tr><th>Números de WhatsApp</th><td>Hasta <%= account.numbers_per_user ?? 2 %> por usuario (los de toda la cuenta cuentan en el tuyo)</td></tr>
+      <tr><th>Espacio para imágenes</th><td><%= storage.usedMb %> MB de <%= storage.limitMb %> MB<% if (storage.full) { %> <span class="badge state-unlinked">Lleno</span> Borrá imágenes que no uses en la <a href="/library">Biblioteca</a>.<% } %></td></tr>
       <% if (plan.total !== null) { %>
         <tr><th>Total por mes</th><td><strong>US$<%= plan.total %></strong></td></tr>
       <% } %>

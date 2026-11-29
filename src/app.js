@@ -17,6 +17,7 @@ import {
 } from './auth.js';
 import { getSetting, isExpired, planSummary, setSetting, userSeats } from './db.js';
 import { syncConnections } from './connections.js';
+import { DEFAULT_STORAGE_MB, FULL_MSG, fitsInStorage, storageInfo, storageLimit } from './storage.js';
 import { stripImageMetadata } from './images.js';
 import { audit, backupCodesLeft, newBackupCodes, useBackupCode } from './audit.js';
 import { newSecret, setupQr, verifyCode } from './totp.js';
@@ -394,10 +395,18 @@ export function createApp({ db, wa, config }) {
   // Toda imagen subida (desde la biblioteca o al armar una publicación) queda
   // guardada en la biblioteca de su cuenta para reusarla.
   const titleFrom = (file) => path.parse(String(file.originalname || '')).name.slice(0, 80);
+  const fileSize = (file) => {
+    try {
+      return fs.statSync(file.path).size;
+    } catch {
+      return 0;
+    }
+  };
   const saveUpload = (req, file, title) =>
     db
-      .prepare('INSERT INTO uploads (name, account_id, created_at, title, in_library, uploaded_by) VALUES (?, ?, ?, ?, 1, ?)')
-      .run(file.filename, req.user.account_id, Date.now(), (title || titleFrom(file)).trim().slice(0, 80), req.user.id);
+      .prepare('INSERT INTO uploads (name, account_id, created_at, title, in_library, uploaded_by, size) VALUES (?, ?, ?, ?, 1, ?, ?)')
+      .run(file.filename, req.user.account_id, Date.now(), (title || titleFrom(file)).trim().slice(0, 80), req.user.id, fileSize(file));
+  const storageFullMsg = (accountId) => FULL_MSG(Math.round(storageLimit(db, accountId) / 1048576));
 
   const libraryImages = (accountId, q = '') =>
     db
@@ -417,7 +426,12 @@ export function createApp({ db, wa, config }) {
 
   app.get('/library', requireLogin, (req, res) => {
     const q = String(req.query.q || '').trim().slice(0, 80);
-    res.render('library', { images: libraryImages(req.user.account_id, q), q, canManage: (img) => canManageImage(req.user, img) });
+    res.render('library', {
+      images: libraryImages(req.user.account_id, q),
+      q,
+      canManage: (img) => canManageImage(req.user, img),
+      storage: storageInfo(db, config.uploadsDir, req.user.account_id),
+    });
   });
 
   app.post('/library', requireLogin, upload.array('images', 20), async (req, res) => {
@@ -425,18 +439,31 @@ export function createApp({ db, wa, config }) {
     if (!files.length) return back(res, '/library', 'Elegí una o más imágenes (JPG, PNG o WEBP, hasta 10 MB).', true);
     const title = String(req.body.title || '').trim();
     let saved = 0;
+    let noRoom = 0;
     for (const file of files) {
       try {
         await stripImageMetadata(file.path, file.mimetype);
+        // Cupo de la cuenta: lo que no entra no se guarda.
+        if (!fitsInStorage(db, config.uploadsDir, req.user.account_id, fileSize(file))) {
+          noRoom++;
+          await fs.promises.unlink(file.path).catch(() => {});
+          continue;
+        }
         saveUpload(req, file, files.length === 1 ? title : '');
         saved++;
       } catch {
         await fs.promises.unlink(file.path).catch(() => {});
       }
     }
+    if (noRoom && !saved) return back(res, '/library', storageFullMsg(req.user.account_id), true);
     if (!saved) return back(res, '/library', 'No se pudo leer ninguna imagen. Probá con otros archivos.', true);
-    const skipped = files.length - saved;
-    back(res, '/library', `${saved === 1 ? 'Imagen guardada' : saved + ' imágenes guardadas'} en la biblioteca.${skipped ? ` ${skipped} no se pudo leer.` : ''}`);
+    const skipped = files.length - saved - noRoom;
+    back(
+      res,
+      '/library',
+      `${saved === 1 ? 'Imagen guardada' : saved + ' imágenes guardadas'} en la biblioteca.${skipped ? ` ${skipped} no se pudo leer.` : ''}${noRoom ? ` ${noRoom} no entraron: llegaste al límite de imágenes. Borrá las que ya no uses.` : ''}`,
+      noRoom > 0
+    );
   });
 
   app.post('/library/:name/rename', requireLogin, (req, res) => {
@@ -608,6 +635,17 @@ export function createApp({ db, wa, config }) {
     if (!req.file) return next();
     try {
       await stripImageMetadata(req.file.path, req.file.mimetype);
+    } catch {
+      await fs.promises.unlink(req.file.path).catch(() => {});
+      req.file = null;
+      return back(res, req.params.id ? `/posts/${Number(req.params.id)}/edit` : '/posts/new', 'No se pudo leer la imagen. Probá con otro archivo.', true);
+    }
+    if (!fitsInStorage(db, config.uploadsDir, req.user.account_id, fileSize(req.file))) {
+      await fs.promises.unlink(req.file.path).catch(() => {});
+      req.file = null;
+      return back(res, req.params.id ? `/posts/${Number(req.params.id)}/edit` : '/posts/new', `${storageFullMsg(req.user.account_id)} También podés elegir una imagen que ya esté en la Biblioteca.`, true);
+    }
+    try {
       saveUpload(req, req.file);
       next();
     } catch {
@@ -930,6 +968,7 @@ export function createApp({ db, wa, config }) {
     if (req.user.superadmin) return res.redirect('/clients');
     const acc = db.prepare('SELECT * FROM accounts WHERE id = ?').get(req.user.account_id);
     res.render('plan', {
+      storage: storageInfo(db, config.uploadsDir, req.user.account_id),
       account: acc,
       plan: planSummary(acc),
       seats: userSeats(db, acc.id),
@@ -1004,6 +1043,7 @@ export function createApp({ db, wa, config }) {
       .map((c) => ({
         ...c,
         plan: planSummary(c),
+        storage: storageInfo(db, config.uploadsDir, c.id),
         expired: isExpired(c, now),
         daysLeft: c.expires_at === null ? null : daysUntil(c.expires_at),
         expiresInput: c.expires_at === null ? '' : toDateInput(c.expires_at),
@@ -1056,6 +1096,8 @@ export function createApp({ db, wa, config }) {
       db.prepare("INSERT INTO users (username, name, password_hash, role, account_id, created_at) VALUES (?, ?, ?, 'admin', ?, ?)").run(
         username, username, hashPassword(password), acc, Date.now()
       );
+      const mb = Number(req.body.storage_mb);
+      if (Number.isInteger(mb) && mb >= 1 && mb <= 100000) db.prepare('UPDATE accounts SET storage_mb = ? WHERE id = ?').run(mb, acc);
       db.exec('COMMIT');
     } catch (err) {
       db.exec('ROLLBACK');
@@ -1115,6 +1157,11 @@ export function createApp({ db, wa, config }) {
       const perUser = req.body.numbers_per_user === undefined ? client.numbers_per_user : readLimit(req.body.numbers_per_user);
       if (Number.isNaN(limit) || Number.isNaN(perUser)) return back(res, '/clients', 'Los límites tienen que ser números de 0 a 100.', true);
       db.prepare('UPDATE accounts SET user_limit = ?, numbers_per_user = ? WHERE id = ?').run(limit, perUser, client.id);
+      if (req.body.storage_mb !== undefined) {
+        const mb = Number(req.body.storage_mb);
+        if (!Number.isInteger(mb) || mb < 1 || mb > 100000) return back(res, '/clients', 'El espacio para imágenes tiene que ser un número de MB (por ejemplo 200).', true);
+        db.prepare('UPDATE accounts SET storage_mb = ? WHERE id = ?').run(mb, client.id);
+      }
     } else if (req.body.numbers_per_user !== undefined) {
       // En tu cuenta principal solo se ajusta el tope de números de tu equipo (vos no tenés).
       const perUser = readLimit(req.body.numbers_per_user);

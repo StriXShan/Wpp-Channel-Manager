@@ -92,6 +92,7 @@ export function openDb(dbPath) {
   if (!postCols.includes('image_caption')) db.exec('ALTER TABLE posts ADD COLUMN image_caption TEXT');
   migrateAccounts(db);
   migrateLibrary(db);
+  migrateStorage(db);
   // Índices para las búsquedas de todos los días (después de las migraciones,
   // porque algunas columnas se agregan ahí).
   db.exec(`
@@ -222,4 +223,13 @@ function migrateLibrary(db) {
     ALTER TABLE uploads ADD COLUMN in_library INTEGER NOT NULL DEFAULT 1;
     ALTER TABLE uploads ADD COLUMN uploaded_by INTEGER REFERENCES users(id) ON DELETE SET NULL;
   `);
+}
+
+/**
+ * Cupo de imágenes por cuenta: uploads.size guarda lo que pesa cada archivo y
+ * accounts.storage_mb el cupo (NULL = 200 MB). La cuenta del superadmin no tiene cupo.
+ */
+function migrateStorage(db) {
+  if (!db.prepare('PRAGMA table_info(uploads)').all().some((c) => c.name === 'size')) db.exec('ALTER TABLE uploads ADD COLUMN size INTEGER');
+  if (!db.prepare('PRAGMA table_info(accounts)').all().some((c) => c.name === 'storage_mb')) db.exec('ALTER TABLE accounts ADD COLUMN storage_mb INTEGER');
 }
