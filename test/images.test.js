@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import sharp from 'sharp';
-import { stripImageMetadata } from '../src/images.js';
+import { realImageType, stripImageMetadata } from '../src/images.js';
 
 test('borra la ubicación y demás datos EXIF de las fotos', async () => {
   const file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'img-')), 'foto.jpg');
@@ -23,4 +23,15 @@ test('borra la ubicación y demás datos EXIF de las fotos', async () => {
   assert.equal(after.exif, undefined);
   assert.equal(after.orientation, undefined);
   assert.deepEqual([after.width, after.height], [20, 40], 'aplica la rotación antes de borrar');
+});
+
+test('rechaza archivos que no son JPG, PNG ni WEBP aunque digan serlo', async () => {
+  const file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'img-')), 'falsa.jpg');
+  fs.writeFileSync(file, '<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10"/>');
+  await assert.rejects(stripImageMetadata(file, 'image/jpeg'), /no es una imagen/);
+  const png = await sharp({ create: { width: 2, height: 2, channels: 3, background: '#000' } }).png().toBuffer();
+  const webp = await sharp({ create: { width: 2, height: 2, channels: 3, background: '#000' } }).webp().toBuffer();
+  assert.equal(realImageType(png), 'png');
+  assert.equal(realImageType(webp), 'webp');
+  assert.equal(realImageType(Buffer.from('GIF89a')), null);
 });
