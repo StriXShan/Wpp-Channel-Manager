@@ -473,7 +473,8 @@ export function createApp({ db, wa, config }) {
       .get(id);
 
   app.get('/posts', requireLogin, (req, res) => {
-    const view = ['upcoming', 'history', 'all'].includes(req.query.view) ? req.query.view : 'upcoming';
+    // "all" era una pestaña que juntaba Próximas e Historial; los links viejos van a Historial.
+    const view = req.query.view === 'history' || req.query.view === 'all' ? 'history' : 'upcoming';
     const q = String(req.query.q || '').trim();
     const where = ['n.account_id = ?'];
     const args = [req.user.account_id];

@@ -10,7 +10,7 @@
     <li><a href="#publicar">Programar una publicación</a></li>
     <li><a href="#encuestas">Encuestas y cuestionarios</a></li>
     <li><a href="#biblioteca">Biblioteca de imágenes</a></li>
-    <li><a href="#agenda">Próximas, Historial y Todas</a></li>
+    <li><a href="#agenda">Próximas e Historial</a></li>
     <li><a href="#numeros"><%= isAdmin ? 'Números y canales' : 'Mis números' %></a></li>
     <% if (isAdmin) { %>
       <li><a href="#usuarios">Usuarios y roles</a></li>
@@ -86,11 +86,11 @@
 </section>
 
 <section class="card help" id="agenda">
-  <h2>Próximas, Historial y Todas</h2>
+  <h2>Próximas e Historial</h2>
   <ul>
     <li><b>Próximas</b>: lo que va a salir, ordenado por día y hora.</li>
     <li><b>Historial</b>: lo que ya salió, lo cancelado y lo que falló, con el motivo.</li>
-    <li><b>Todas</b>: todas las publicaciones, con buscador por texto, canal y persona.</li>
+    <li>En las dos podés buscar por texto, canal y persona.</li>
   </ul>
   <% if (isAdmin) { %>
     <p class="muted">Como administrador ves las publicaciones de todo el equipo. Quien tiene el rol Contenidos ve solo las suyas.</p>
