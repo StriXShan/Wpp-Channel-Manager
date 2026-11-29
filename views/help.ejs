@@ -102,7 +102,7 @@
 <section class="card help" id="numeros">
   <h2><%= isAdmin ? 'Números y canales' : 'Mis números' %></h2>
   <% if (isAdmin) { %>
-    <p>Cada persona del equipo puede tener sus propios números (hasta el límite de la cuenta) y ve solo los suyos. Vos ves todos, y podés cargar números <b>para toda la cuenta</b>, que puede usar todo el equipo (cuentan dentro de tu límite). Con <b>Cambiar dueño</b> pasás un número de una persona a otra.</p>
+    <p>Cada persona del equipo puede tener sus propios números (hasta el límite de la cuenta) y ve solo los suyos. Vos ves todos, y podés cargar números <b>para toda la cuenta</b>, que puede usar todo el equipo <%= isSuper ? '(como superadmin, sos el único sin tope de números)' : '(cuentan dentro de tu límite)' %>. Con <b>Cambiar dueño</b> pasás un número de una persona a otra.</p>
   <% } else { %>
     <p>En <b>Mis números</b> vinculás los números que van a ser tuyos (hasta el límite que te dé tu administrador). Solo vos los ves. Además podés publicar en los canales de los números que el administrador cargó para toda la cuenta.</p>
   <% } %>
