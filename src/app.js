@@ -150,6 +150,17 @@ export function createApp({ db, wa, config }) {
   });
 
   const hasUsers = () => db.prepare('SELECT COUNT(*) AS n FROM users').get().n > 0;
+  // Contacto de ventas por Telegram: se guarda solo el usuario (sin @ ni t.me/).
+  const telegramHandle = (v) => {
+    const h = String(v || '').trim().replace(/^(https?:\/\/)?(www\.)?(t\.me|telegram\.me)\//i, '').replace(/^@/, '').replace(/\/+$/, '');
+    return /^[A-Za-z0-9_]{5,32}$/.test(h) ? h : null;
+  };
+  // Valores viejos (de antes de Telegram) se muestran tal cual, sin link.
+  const contactInfo = (v) => {
+    if (!v) return null;
+    const h = telegramHandle(v);
+    return h ? { handle: h, url: `https://t.me/${h}`, text: `@${h}` } : { text: v };
+  };
   const back = (res, url, msg, isError = false) =>
     res.redirect(`${url}${url.includes('?') ? '&' : '?'}${isError ? 'err' : 'ok'}=${encodeURIComponent(msg)}`);
 
@@ -1035,7 +1046,7 @@ export function createApp({ db, wa, config }) {
       plan: planSummary(acc),
       seats: userSeats(db, acc.id),
       daysLeft: acc.expires_at === null ? null : daysUntil(acc.expires_at),
-      contact: getSetting(db, 'contact'),
+      contact: contactInfo(getSetting(db, 'contact')),
     });
   });
 
@@ -1118,14 +1129,17 @@ export function createApp({ db, wa, config }) {
       expired: clients.filter((c) => !c.own && c.expired).length,
       soon: active.filter((c) => c.daysLeft !== null && c.daysLeft <= 7).length,
     };
-    res.render('clients', { clients, billing, defaultExpiry: toDateInput(addDays(now, 30)), contact: getSetting(db, 'contact') });
+    res.render('clients', { clients, billing, defaultExpiry: toDateInput(addDays(now, 30)), contact: contactInfo(getSetting(db, 'contact')) });
   });
 
 
   // Cómo te contactan los clientes para renovar o sumar usuarios (lo ven en "Mi plan").
   app.post('/clients/contact', requireSuperadmin, (req, res) => {
-    setSetting(db, 'contact', String(req.body.contact || '').trim().slice(0, 300));
-    back(res, '/clients', 'Contacto guardado. Tus clientes lo ven en "Mi plan".');
+    const raw = String(req.body.contact || '').trim();
+    const handle = telegramHandle(raw);
+    if (raw && !handle) return back(res, '/clients', 'Poné tu usuario de Telegram, por ejemplo @tuusuario (de 5 a 32 letras, números o guion bajo).', true);
+    setSetting(db, 'contact', handle || '');
+    back(res, '/clients', handle ? `Contacto guardado: @${handle}. Tus clientes lo ven en "Mi plan".` : 'Contacto borrado.');
   });
 
   app.post('/clients', requireSuperadmin, (req, res) => {
