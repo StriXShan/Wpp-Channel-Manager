@@ -83,10 +83,10 @@ test('guía de uso: cada rol ve sus temas', async () => {
   const ana = (await req('POST', '/login', { body: { username: 'ana', password: 'secreto123' } })).cookie;
   const forAdmin = (await req('GET', '/help', { cookie: admin })).text;
   const forEditor = (await req('GET', '/help', { cookie: ana })).text;
-  assert.match(forAdmin, /Vincular un número/);
-  assert.match(forAdmin, /Clientes, planes y vencimientos/, 'el primer admin es superadmin');
+  assert.match(forAdmin, /Números y canales/);
+  assert.match(forAdmin, /Clientes: activar y desactivar/, 'el primer admin es superadmin');
   assert.match(forEditor, /Programar una publicación/);
-  assert.doesNotMatch(forEditor, /Vincular un número|Clientes, planes/);
+  assert.doesNotMatch(forEditor, /Números y canales|Clientes: activar/);
   assert.equal((await req('GET', '/help')).res.headers.get('location'), '/login');
 });
 

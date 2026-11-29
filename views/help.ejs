@@ -11,12 +11,12 @@
     <li><a href="#encuestas">Encuestas y cuestionarios</a></li>
     <li><a href="#biblioteca">Biblioteca de imágenes</a></li>
     <li><a href="#agenda">Próximas, Historial y Todas</a></li>
+    <li><a href="#numeros"><%= isAdmin ? 'Números y canales' : 'Mis números' %></a></li>
     <% if (isAdmin) { %>
-      <li><a href="#numeros">Vincular un número y agregar canales</a></li>
       <li><a href="#usuarios">Usuarios y roles</a></li>
-      <% if (!isSuper) { %><li><a href="#plan">Mi plan y renovación</a></li><% } %>
+      <% if (!isSuper) { %><li><a href="#plan">Mi plan</a></li><% } %>
     <% } %>
-    <% if (isSuper) { %><li><a href="#clientes">Clientes, planes y vencimientos</a></li><% } %>
+    <% if (isSuper) { %><li><a href="#clientes">Clientes: activar y desactivar</a></li><% } %>
     <li><a href="#cuenta">Mi cuenta y seguridad</a></li>
     <% if (isSuper) { %><li><a href="#recuperar">Si te roban el usuario</a></li><% } %>
     <li><a href="#problemas">Si algo no sale</a></li>
@@ -99,11 +99,15 @@
   <% } %>
 </section>
 
-<% if (isAdmin) { %>
 <section class="card help" id="numeros">
-  <h2>Vincular un número y agregar canales</h2>
+  <h2><%= isAdmin ? 'Números y canales' : 'Mis números' %></h2>
+  <% if (isAdmin) { %>
+    <p>Cada persona del equipo puede tener sus propios números (hasta el límite de la cuenta) y ve solo los suyos. Vos ves todos, y podés cargar números <b>para toda la cuenta</b>, que puede usar todo el equipo y no cuentan en el límite de nadie. Con <b>Cambiar dueño</b> pasás un número de una persona a otra.</p>
+  <% } else { %>
+    <p>En <b>Mis números</b> vinculás los números que van a ser tuyos (hasta el límite que te dé tu administrador). Solo vos los ves. Además podés publicar en los canales de los números que el administrador cargó para toda la cuenta.</p>
+  <% } %>
   <ol class="steps">
-    <li>Entrá a <b>Números y canales</b>, poné un nombre para reconocer el número (por ejemplo "Número 1") y tocá <b>Agregar y escanear QR</b>: aparece un código QR.</li>
+    <li>Entrá a <b><%= isAdmin ? 'Números y canales' : 'Mis números' %></b>, poné un nombre para reconocer el número (por ejemplo "Número 1") y tocá <b>Agregar y escanear QR</b>: aparece un código QR.</li>
     <li>En el celular de ese número abrí WhatsApp y andá a <b>Dispositivos vinculados</b>. Tocá <b>Vincular un dispositivo</b> y escaneá el QR.</li>
     <li>Cuando diga <span class="badge">Conectado</span>, pegá el <b>link del canal</b> (lo sacás en WhatsApp desde el canal, con Compartir: <code>https://whatsapp.com/channel/…</code>) y tocá <b>Agregar canal</b>.</li>
   </ol>
@@ -111,6 +115,8 @@
   <details><summary>Si el número aparece como desconectado</summary>
     <p>Si en el celular se cerró la sesión del dispositivo vinculado, hay que tocar <b>Escanear QR</b> y escanearlo de nuevo. Mientras está desconectado, las publicaciones esperan 15 minutos y después quedan como "Falló" para que las reprogrames.</p></details>
 </section>
+
+<% if (isAdmin) { %>
 
 <section class="card help" id="usuarios">
   <h2>Usuarios y roles</h2>
@@ -127,25 +133,25 @@
 
 <% if (!isSuper) { %>
 <section class="card help" id="plan">
-  <h2>Mi plan y renovación</h2>
-  <p>En <b>Mi plan</b> ves tu plan, cuántos usuarios incluye, cuántos usás y hasta cuándo está activa la cuenta.</p>
-  <div class="tip warn">⚠️ Si la cuenta vence, nadie del equipo puede entrar y las publicaciones programadas no salen hasta que se renueve. Los números siguen vinculados, así que al renovar no hace falta escanear el QR de nuevo.</div>
-  <p>Para renovar o sumar usuarios, escribile al contacto que aparece en <b>Mi plan</b>.</p>
+  <h2>Mi plan</h2>
+  <p>En <b>Mi plan</b> ves cuántos usuarios y números tiene tu cuenta, cuántos usás y si está activa.</p>
+  <div class="tip warn">⚠️ Si la cuenta se desactiva, nadie del equipo puede entrar y las publicaciones programadas no salen. Los números quedan en pausa y se reconectan solos al reactivarla, así que no hace falta escanear el QR de nuevo.</div>
+  <p>Para sumar usuarios o reactivar la cuenta, escribile al contacto que aparece en <b>Mi plan</b>.</p>
 </section>
 <% } %>
 <% } %>
 
 <% if (isSuper) { %>
 <section class="card help" id="clientes">
-  <h2>Clientes, planes y vencimientos</h2>
+  <h2>Clientes: activar y desactivar</h2>
   <ol class="steps">
-    <li>En <b>Clientes → Planes</b> creá tus planes modelo, con precio por mes, usuarios incluidos y precio por usuario extra.</li>
-    <li>En <b>Nuevo cliente</b> elegí un plan, poné el nombre, el usuario y la contraseña del administrador del cliente y la fecha de vencimiento.</li>
+    <li>En <b>Clientes → Nuevo cliente</b> poné el nombre, el usuario y la contraseña de su administrador, cuántos <b>usuarios para su equipo</b> tiene y cuántos <b>números por usuario</b>. La fecha en que se desactiva sola es opcional.</li>
     <li>Pasale el usuario al cliente. Él vincula sus números y crea a su equipo, y no ve nada de los demás clientes.</li>
-    <li>Para renovar, usá los botones <b>+30 días</b>, <b>+1 año</b>, etc., o poné una fecha. <b>+1 usuario</b> le suma un lugar extra.</li>
+    <li>Si no paga, tocá <b>Desactivar</b>: nadie de esa cuenta entra, no se publica nada y sus números quedan en pausa. Con <b>Activar</b> vuelve todo, y los números se reconectan solos.</li>
+    <li>Si querés que se corte sola, usá <b>Desactivar sola en una fecha</b> (y <b>Sacar la fecha</b> para quitarla). <b>+1 usuario</b> y <b>−1</b> cambian cuántos usuarios tiene; el resto se cambia en <b>Editar datos</b>.</li>
   </ol>
-  <div class="tip">💡 Arriba ves la facturación mensual y quién vence en los próximos 7 días. Cargá <b>Tu contacto</b> para que los clientes sepan a quién escribirle.</div>
-  <p class="muted">"Bloquear ahora" corta el acceso al momento. "Borrar para siempre" elimina el cliente con sus publicaciones e imágenes, y no se puede deshacer.</p>
+  <div class="tip">💡 Cargá <b>Tu contacto</b> para que los clientes sepan a quién escribirle para reactivar o sumar usuarios.</div>
+  <p class="muted">"Borrar para siempre" elimina el cliente con sus publicaciones e imágenes, y no se puede deshacer.</p>
 </section>
 <% } %>
 
@@ -179,7 +185,7 @@
   <details><summary>Una publicación dice "Falló"</summary>
     <p>Leé el motivo en <b>Historial</b>. Lo más común es que el número estaba desconectado. Revisá el canal por si salió una parte (por ejemplo, la imagen sin la encuesta), tocá <b>Editar</b>, elegí un horario nuevo y guardá.</p></details>
   <details><summary>No veo ningún canal para elegir</summary>
-    <p><%= isAdmin ? 'Todavía no agregaste canales: andá a Números y canales.' : 'Pedile a un administrador que vincule un número y agregue los canales.' %></p></details>
+    <p><%= isAdmin ? 'Todavía no agregaste canales: andá a Números y canales.' : 'Vinculá un número en Mis números y agregale sus canales, o pedile a tu administrador que cargue uno para toda la cuenta.' %></p></details>
   <details><summary>"Ese horario ya pasó"</summary>
     <p>Elegí una hora futura, o tocá <b>Publicar ahora</b> si querés que salga ya.</p></details>
   <details><summary>No puedo entrar</summary>
