@@ -5,7 +5,8 @@
   "main": "src/server.js",
   "scripts": {
     "start": "node --disable-warning=ExperimentalWarning src/server.js",
-    "test": "node --disable-warning=ExperimentalWarning --test test/*.test.js"
+    "test": "node --disable-warning=ExperimentalWarning --test test/*.test.js",
+    "recover": "node --disable-warning=ExperimentalWarning scripts/recover.js"
   },
   "repository": {
     "type": "git",

@@ -147,3 +147,14 @@ code { background: var(--bg); padding: 1px 6px; border-radius: 6px; font-size: .
 .add-user summary { font-weight: 600; margin-bottom: 10px; }
 .card .page-head p { margin: 2px 0 0; }
 .table td.actions { margin-top: 0; }
+.notice.warn { background: #fff4d6; border-color: transparent; }
+:root[data-theme="dark"] .notice.warn { background: #3a2f12; }
+.badge.state-warn { background: #fff4d6; border-color: transparent; }
+:root[data-theme="dark"] .badge.state-warn { background: #3a2f12; }
+.client-actions { display: flex; flex-direction: column; gap: 8px; }
+.client-actions .row input[type="date"] { flex: 0 1 auto; min-width: 150px; }
+.stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; margin-bottom: 16px; }
+.stats .card { margin: 0; }
+.stat { display: flex; flex-direction: column; gap: 2px; }
+.stat strong { font-size: 1.6rem; }
+.codes { display: grid; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: 4px 16px; padding-left: 18px; margin: 8px 0 0; }

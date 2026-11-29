@@ -1,5 +1,11 @@
 <%- include('partials/head', { title: 'Usuarios' }) %>
 <div class="page-head"><h1>Usuarios</h1></div>
+<% if (seats.limit !== null) { %>
+  <div class="notice <%= seats.full ? 'warn' : '' %>">
+    Tu plan incluye <strong><%= seats.limit %></strong> usuario<%= seats.limit === 1 ? '' : 's' %> además del administrador principal. Usás <strong><%= seats.used %></strong>.
+    <% if (seats.full) { %>Para sumar otro, pedí un usuario extra (ver <a href="/plan">Mi plan</a>).<% } %>
+  </div>
+<% } %>
 
 <% const groups = [
   { role: 'admin', title: 'Administradores', desc: 'Ven las publicaciones de todos y manejan números, canales y usuarios.', add: 'Agregar administrador', empty: '' },
@@ -21,10 +27,11 @@
     <tbody>
     <% list.forEach(u => { %>
       <tr>
-        <td><%= u.username %><% if (u.id === user.id) { %> <span class="muted">(vos)</span><% } %></td>
+        <td><%= u.username %><% if (u.id === user.id) { %> <span class="muted">(vos)</span><% } %><% if (u.superadmin) { %> <span class="badge">Superadmin</span><% } %></td>
         <td><%= u.has2fa ? 'Activada' : 'No' %></td>
         <td><a href="/posts?author=<%= u.id %>"><%= u.pending %></a></td>
         <td class="actions">
+          <% if (u.superadmin && u.id !== user.id) { %><span class="muted small">Se cambia desde su propia cuenta.</span><% } else { %>
           <details>
             <summary>Cambiar contraseña</summary>
             <form method="post" action="/users/<%= u.id %>/password" class="row">
@@ -41,6 +48,16 @@
               <button class="link"><%= u.role === 'admin' ? 'Pasar a contenidos' : 'Hacer administrador' %></button>
             </form>
             <form method="post" action="/users/<%= u.id %>/delete" onsubmit="return confirm('¿Borrar este usuario?')"><button class="link danger">Borrar</button></form>
+            <% if (user.superadmin && u.role === 'admin' && !u.superadmin) { %>
+              <details>
+                <summary>Hacer superadmin de respaldo</summary>
+                <form method="post" action="/users/<%= u.id %>/superadmin" class="row">
+                  <input name="password" type="password" required placeholder="Tu contraseña, para confirmar" autocomplete="current-password">
+                  <button>Confirmar</button>
+                </form>
+              </details>
+            <% } %>
+          <% } %>
           <% } %>
         </td>
       </tr>
@@ -49,6 +66,7 @@
   </table>
   <% } %>
 
+  <% if (!seats.full) { %>
   <details class="add-user">
     <summary><%= g.add %></summary>
     <form method="post" action="/users" class="grid-form">
@@ -58,6 +76,7 @@
       <button class="primary">Crear</button>
     </form>
   </details>
+  <% } %>
 </section>
 <% }) %>
 <%- include('partials/foot') %>

@@ -56,6 +56,42 @@ El panel queda en el puerto 3000. Para crear el primer administrador necesitás 
 
 Para usarlo desde afuera conviene ponerle un dominio con HTTPS (por ejemplo con Caddy o Nginx delante) y configurar `SECURE_COOKIES=true`.
 
+## Clientes y vencimientos
+
+Para vender el panel a otras personas, cada cliente es una **cuenta** separada:
+
+- Quien instala el sistema (el que crea el primer usuario) es el **superadministrador**. En la sección *Clientes* crea cada cliente con su administrador y una fecha de vencimiento, y la extiende (+30 días, +90 días, +1 año o una fecha a mano), la bloquea en el momento o la deja sin vencimiento.
+- El administrador de cada cliente crea sus subcuentas en *Usuarios*. Todas comparten el vencimiento de su cuenta.
+- Cada cliente ve solo sus números, canales, publicaciones, biblioteca e imágenes. El superadministrador tampoco mezcla los datos de los clientes con los suyos.
+- Al pasar la fecha (al final de ese día), nadie de la cuenta puede entrar y sus publicaciones programadas no salen: se marcan como fallidas con el motivo. Los números quedan vinculados, así que al renovar no hay que escanear el QR de nuevo. Siete días antes, el panel del cliente muestra un aviso.
+- Al actualizar una instalación que ya tenía datos, todo lo existente pasa a la *Cuenta principal*, que no vence, y el primer administrador queda como superadministrador. No se pierde nada.
+
+- **Planes y usuarios:** el superadmin arma planes modelo (nombre, precio por mes, usuarios incluidos, precio del usuario extra) y elige uno al crear cada cliente; los valores se copian al cliente y se pueden retocar. El admin del cliente puede crear tantos usuarios como permita su plan (sin contarse a sí mismo); con "+1 usuario" se le suma un extra. Arriba de *Clientes* se ve la facturación mensual de los clientes al día.
+- **Mi plan:** el admin de cada cliente ve su plan, cuánto paga, sus usuarios, el vencimiento y el contacto que cargás en *Clientes*.
+
+La renovación es manual: el cobro se arregla por fuera del panel.
+
+## Si te roban el usuario
+
+Para no perder el control del servicio aunque alguien consiga tu contraseña:
+
+1. **Dos pasos sí o sí.** En *Mi cuenta*, activá la verificación en dos pasos. Al activarla aparecen 10 códigos de respaldo: guardalos fuera de la compu (en papel o en un gestor de contraseñas). Cada uno sirve una vez para entrar si perdés el celular. El panel le avisa al superadmin mientras no los tenga activados.
+2. **Un superadmin de respaldo.** En *Usuarios*, a otro administrador de la cuenta principal le das "Hacer superadmin de respaldo" (pide tu contraseña). Desde el panel, un superadmin no puede borrar ni tocar a otro, así que un intruso tampoco puede sacar al de respaldo.
+3. **Mirá quién entró.** En *Mi cuenta* están los últimos ingresos con la IP y el botón "Cerrar sesión en todos los otros dispositivos". En *Clientes → Registro de actividad* quedan los ingresos, los intentos fallidos y cada cambio en clientes, planes y usuarios.
+4. **Recuperación desde el servidor (la llave maestra).** El que tiene acceso SSH al VPS siempre recupera el control, aunque el intruso haya cambiado la contraseña y los dos pasos:
+
+   ```bash
+   cd /opt/wcm
+   sudo -u wcm DATA_DIR=/var/lib/wcm node --disable-warning=ExperimentalWarning scripts/recover.js            # lista los superadmins
+   sudo -u wcm DATA_DIR=/var/lib/wcm node --disable-warning=ExperimentalWarning scripts/recover.js jefe --solo
+   ```
+
+   Esto le pone una contraseña nueva a `jefe` (la muestra en pantalla), le saca los dos pasos, lo deja como superadmin, cierra todas las sesiones de la cuenta principal y, con `--solo`, le saca el superadmin a cualquier otro. Si el usuario no existe, lo crea. Los clientes no se enteran: sus sesiones siguen abiertas. Después entrá, cambiá la contraseña, activá los dos pasos y revisá el registro de actividad. Si el login dice "demasiados intentos", reiniciá con `systemctl restart wcm`. En una compu (sin VPS) es lo mismo desde la carpeta del panel: `npm run recover -- jefe`.
+
+   Por eso el acceso SSH al VPS tiene que estar bien cuidado: con llave y no con contraseña, y con la llave solo en tus equipos.
+
+Los intentos de login ya tenían límite: 5 fallidos por usuario e IP bloquean 15 minutos.
+
 ## Seguridad
 
 La carpeta `data/whatsapp` contiene las sesiones de los números: quien la tenga puede publicar como ellos. Tratala como una contraseña.

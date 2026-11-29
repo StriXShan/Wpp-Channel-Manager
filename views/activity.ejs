@@ -1,0 +1,21 @@
+<%- include('partials/head', { title: 'Actividad' }) %>
+<div class="page-head"><h1>Registro de actividad</h1><a href="/clients">Volver a clientes</a></div>
+<p class="muted">Entradas al panel y cambios de administración de todas las cuentas, con lo último arriba (hasta 300). Si ves algo que no hiciste, mirá "Si te roban el usuario" en el README.</p>
+<section class="card">
+  <% if (!rows.length) { %><p class="muted">Todavía no hay actividad.</p><% } else { %>
+  <table class="table">
+    <thead><tr><th>Cuándo</th><th>Quién</th><th>Qué</th><th>IP</th></tr></thead>
+    <tbody>
+    <% rows.forEach(r => { %>
+      <tr>
+        <td><%= fmtDate(r.at) %></td>
+        <td><%= r.username || 'sistema' %><% if (r.account_name) { %> <span class="muted small">· <%= r.account_name %></span><% } %></td>
+        <td class="<%= r.action === 'login_fallido' || r.detail.startsWith('Rechazado') ? 'error-text' : '' %>"><strong><%= r.action %></strong><% if (r.detail) { %> <span class="small"><%= r.detail %></span><% } %></td>
+        <td><code><%= r.ip || '—' %></code></td>
+      </tr>
+    <% }) %>
+    </tbody>
+  </table>
+  <% } %>
+</section>
+<%- include('partials/foot') %>
