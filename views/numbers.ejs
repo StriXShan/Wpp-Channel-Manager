@@ -19,7 +19,7 @@
     <% } %>
     <button class="primary">Agregar y escanear QR</button>
   </form>
-  <% if (user.role === 'admin') { %><p class="muted small">"Para toda la cuenta" lo puede usar todo el equipo y no cuenta en el límite de nadie. Los números que carga cada persona son solo suyos.</p><% } %>
+  <% if (user.role === 'admin') { %><p class="muted small">"Para toda la cuenta" lo puede usar todo el equipo y cuenta dentro de tu límite de administrador, sumado a los que tengas a tu nombre. Los números que carga cada persona de tu equipo son solo suyos y cuentan en el límite de esa persona.</p><% } %>
   <% } else { %>
     <p class="notice warn">Ya tenés <%= mine %> número<%= mine === 1 ? '' : 's' %>, el máximo de tu plan. Para sumar otro, pedíselo a tu administrador.</p>
   <% } %>
