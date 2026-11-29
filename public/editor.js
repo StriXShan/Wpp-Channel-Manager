@@ -55,6 +55,13 @@
     }
   }
 
+  form.querySelectorAll('input[name=library_image]').forEach((r) =>
+    r.addEventListener('change', () => {
+      if (r.checked && !image.files.length) pvImage.src = '/uploads/' + r.value;
+      render();
+    })
+  );
+
   image.addEventListener('change', () => {
     const f = image.files[0];
     if (f) pvImage.src = URL.createObjectURL(f);

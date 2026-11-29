@@ -77,6 +77,7 @@ export function openDb(dbPath) {
   // Texto opcional al pie de la imagen que va arriba de una encuesta.
   if (!postCols.includes('image_caption')) db.exec('ALTER TABLE posts ADD COLUMN image_caption TEXT');
   migrateAccounts(db);
+  migrateLibrary(db);
   // Si el proceso se cortó en medio de un envío no sabemos si salió: se marca
   // como fallida para que alguien revise el canal antes de reintentar.
   db.prepare(
@@ -169,4 +170,18 @@ export const setSetting = (db, key, value) =>
 /** Una cuenta está vencida cuando pasó su fecha. La de un superadmin nunca. */
 export function isExpired(account, now = Date.now()) {
   return Boolean(account && account.expires_at !== null && account.expires_at !== undefined && account.expires_at < now);
+}
+
+/**
+ * Biblioteca de contenido: las imágenes subidas quedan guardadas para reusarlas
+ * en otras publicaciones. Las que ya existían pasan a la biblioteca.
+ */
+function migrateLibrary(db) {
+  const cols = db.prepare('PRAGMA table_info(uploads)').all().map((c) => c.name);
+  if (cols.includes('in_library')) return;
+  db.exec(`
+    ALTER TABLE uploads ADD COLUMN title TEXT NOT NULL DEFAULT '';
+    ALTER TABLE uploads ADD COLUMN in_library INTEGER NOT NULL DEFAULT 1;
+    ALTER TABLE uploads ADD COLUMN uploaded_by INTEGER REFERENCES users(id) ON DELETE SET NULL;
+  `);
 }

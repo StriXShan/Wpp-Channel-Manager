@@ -1,7 +1,7 @@
 <%- include('partials/head', { title: post.id ? 'Editar publicación' : 'Nueva publicación' }) %>
 <div class="page-head">
   <h1><%= post.id ? 'Editar publicación' : 'Nueva publicación' %></h1>
-  <a href="/posts">Volver</a>
+  <span class="row"><a class="muted small" href="/help#publicar">¿Cómo se usa?</a> <a href="/posts">Volver</a></span>
 </div>
 <% if (duplicated) { %><div class="notice">Copiaste una publicación anterior. Revisá el contenido y elegí el nuevo horario.</div><% } %>
 <% if (error) { %><div class="notice error"><%= error %></div><% } %>
@@ -32,6 +32,22 @@
         <label class="check only-poll"><input type="checkbox" name="remove_image" value="1"> Sacar la imagen</label>
       <% } %>
     </label>
+
+    <% if (library.length) { %>
+    <details class="only-media library-pick" <%= post.image_path && library.some(i => i.name === post.image_path) ? 'open' : '' %>>
+      <summary>O elegí una imagen de la biblioteca (<%= library.length %>)</summary>
+      <div class="pick-grid">
+        <% library.forEach(img => { %>
+          <label class="pick" title="<%= img.title %>">
+            <input type="radio" name="library_image" value="<%= img.name %>" <%= img.name === post.image_path ? 'checked' : '' %>>
+            <img src="/uploads/<%= img.name %>" alt="<%= img.title %>" loading="lazy">
+            <span class="small"><%= img.title || 'Sin nombre' %></span>
+          </label>
+        <% }) %>
+      </div>
+      <p class="muted small">Si además subís un archivo arriba, se usa el archivo. <a href="/library" target="_blank">Abrir la biblioteca</a></p>
+    </details>
+    <% } %>
 
     <label class="only-poll">Texto de la imagen (opcional)
       <textarea name="image_caption" rows="2" id="caption-input"><%= post.image_caption || '' %></textarea>
