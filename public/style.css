@@ -191,3 +191,4 @@ code { background: var(--bg); padding: 1px 6px; border-radius: 6px; font-size: .
 .tip { background: var(--bg); border-left: 3px solid var(--accent); border-radius: 6px; padding: 8px 12px; margin: 10px 0; }
 .tip.warn { border-left-color: #d89b00; }
 .help-link.active { color: var(--text); }
+button.danger:not(.link) { background: var(--danger); border-color: var(--danger); color: #fff; }

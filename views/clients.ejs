@@ -1,97 +1,31 @@
 <%- include('partials/head', { title: 'Clientes' }) %>
 <div class="page-head"><h1>Clientes</h1><a href="/activity">Registro de actividad</a></div>
-<p class="muted">Cada cliente tiene su propio administrador, que crea las subcuentas de su equipo. Todas comparten la fecha de vencimiento: al pasar, nadie de esa cuenta puede entrar y sus publicaciones programadas no salen, hasta que extiendas la fecha. Los números quedan vinculados, así que al renovar no hace falta escanear el QR de nuevo.</p>
+<p class="muted">Cada cliente tiene su propio administrador, que crea las cuentas de su equipo. Cuando desactivás un cliente, nadie de esa cuenta puede entrar, sus publicaciones no salen y sus números quedan en pausa. Al activarlo vuelve todo como estaba, sin escanear el QR de nuevo.</p>
 
 <div class="stats">
-  <div class="card stat"><span class="muted small">Facturación mensual</span><strong>US$<%= billing.total %></strong><span class="muted small">clientes al día</span></div>
-  <div class="card stat"><span class="muted small">Clientes activos</span><strong><%= billing.active %></strong><span class="muted small"><%= billing.soon %> vence<%= billing.soon === 1 ? '' : 'n' %> en 7 días</span></div>
-  <div class="card stat"><span class="muted small">Vencidos</span><strong><%= billing.expired %></strong><span class="muted small">sin acceso</span></div>
+  <div class="card stat"><span class="muted small">Activos</span><strong><%= billing.active %></strong><span class="muted small"><%= billing.soon ? billing.soon + ' vence' + (billing.soon === 1 ? '' : 'n') + ' en 7 días' : 'clientes con acceso' %></span></div>
+  <div class="card stat"><span class="muted small">Desactivados</span><strong><%= billing.expired %></strong><span class="muted small">sin acceso</span></div>
 </div>
-
-<section class="card">
-  <h2>Planes</h2>
-  <p class="muted small">Armá tus planes una vez y elegilos al crear un cliente. Si después cambiás un plan, los clientes que ya lo tienen siguen con sus valores (cada uno se edita en "Editar datos").</p>
-  <% if (plans.length) { %>
-  <table class="table">
-    <thead><tr><th>Plan</th><th>Precio por mes</th><th>Usuarios incluidos</th><th>Usuario extra</th><th></th></tr></thead>
-    <tbody>
-    <% plans.forEach(p => { %>
-      <tr>
-        <td><strong><%= p.name %></strong></td>
-        <td><%= p.price === null ? '—' : 'US$' + p.price %></td>
-        <td><%= p.users %></td>
-        <td><%= p.extra_user_price === null ? '—' : 'US$' + p.extra_user_price %></td>
-        <td class="actions">
-          <details>
-            <summary>Editar</summary>
-            <form method="post" action="/plans" class="stack">
-              <input type="hidden" name="id" value="<%= p.id %>">
-              <label>Nombre <input name="plan_name" value="<%= p.name %>" required maxlength="60"></label>
-              <label>Precio por mes (US$) <input name="plan_price" inputmode="decimal" value="<%= p.price ?? '' %>"></label>
-              <label>Usuarios incluidos <input name="users" type="number" min="0" max="100" value="<%= p.users %>" required></label>
-              <label>Precio por usuario extra (US$) <input name="extra_user_price" inputmode="decimal" value="<%= p.extra_user_price ?? '' %>"></label>
-              <button>Guardar</button>
-            </form>
-          </details>
-          <form method="post" action="/plans/<%= p.id %>/delete" onsubmit="return confirm('¿Borrar este plan? Los clientes que lo tienen no cambian.')"><button class="link danger">Borrar</button></form>
-        </td>
-      </tr>
-    <% }) %>
-    </tbody>
-  </table>
-  <% } %>
-  <details class="add-user">
-    <summary>Nuevo plan</summary>
-    <form method="post" action="/plans" class="grid-form">
-      <label>Nombre <input name="plan_name" required maxlength="60" placeholder="Ej.: Básico, Pro"></label>
-      <label>Precio por mes (US$) <input name="plan_price" inputmode="decimal"></label>
-      <label>Usuarios incluidos <input name="users" type="number" min="0" max="100" value="2" required></label>
-      <label>Precio por usuario extra (US$) <input name="extra_user_price" inputmode="decimal"></label>
-      <button class="primary">Crear plan</button>
-    </form>
-  </details>
-</section>
-
-<section class="card">
-  <h2>Tu contacto</h2>
-  <p class="muted small">Tus clientes lo ven en "Mi plan" para renovar o pedir usuarios extra.</p>
-  <form method="post" action="/clients/contact" class="row">
-    <input name="contact" value="<%= contact %>" maxlength="300" placeholder="Ej.: WhatsApp +54 9 11 1234-5678 · ventas@wcmanager.lat">
-    <button>Guardar</button>
-  </form>
-</section>
 
 <section class="card">
   <h2>Nuevo cliente</h2>
   <form method="post" action="/clients" class="grid-form" id="new-client">
-    <% if (plans.length) { %>
-    <label>Partir de un plan
-      <select id="plan-template">
-        <option value="">Cargar a mano</option>
-        <% plans.forEach(p => { %>
-          <option data-name="<%= p.name %>" data-price="<%= p.price ?? '' %>" data-users="<%= p.users %>" data-extra="<%= p.extra_user_price ?? '' %>"><%= p.name %><%= p.price === null ? '' : ' · US$' + p.price %></option>
-        <% }) %>
-      </select>
-    </label>
-    <% } %>
     <label>Nombre del cliente <input name="name" required placeholder="Ej.: Agencia Pérez"></label>
     <label>Usuario del administrador <input name="username" required autocomplete="off"></label>
     <label>Contraseña <input name="password" type="password" minlength="8" required autocomplete="new-password"></label>
-    <label>Vence el <input name="expires_at" type="date" value="<%= defaultExpiry %>" required></label>
-    <label>Plan <input name="plan_name" maxlength="60" placeholder="Ej.: Básico"></label>
-    <label>Precio por mes (US$) <input name="plan_price" inputmode="decimal" placeholder="Ej.: 30"></label>
-    <label>Usuarios incluidos <input name="user_limit" type="number" min="0" max="100" value="2" required></label>
-    <label>Precio por usuario extra (US$) <input name="extra_user_price" inputmode="decimal" placeholder="Ej.: 10"></label>
-    <label>Notas (opcional) <input name="notes" placeholder="Contacto, plan, lo que cobra…"></label>
+    <label>Notas (opcional) <input name="notes" placeholder="Contacto, lo que paga…"></label>
+    <label>Usuarios para su equipo <input name="user_limit" type="number" min="0" max="100" value="2" required></label>
+    <label>Números por usuario <input name="numbers_per_user" type="number" min="0" max="100" value="2" required></label>
+    <label>Se desactiva sola el (opcional) <input name="expires_at" type="date"></label>
     <button class="primary">Crear cliente</button>
   </form>
-  <p class="muted small">La cuenta se puede usar hasta el final del día elegido. Los usuarios incluidos son los que el administrador del cliente puede crear para su equipo, sin contarse a sí mismo.</p>
+  <p class="muted small">El administrador del cliente no cuenta en "Usuarios para su equipo". Si no ponés fecha, la cuenta queda activa hasta que la desactives vos.</p>
 </section>
 
 <section class="card">
   <h2>Cuentas <span class="muted">(<%= clients.length %>)</span></h2>
   <table class="table">
-    <thead><tr><th>Cliente</th><th>Vencimiento</th><th>Uso</th><th></th></tr></thead>
+    <thead><tr><th>Cliente</th><th>Estado</th><th>Uso</th><th></th></tr></thead>
     <tbody>
     <% clients.forEach(c => { %>
       <tr>
@@ -99,21 +33,16 @@
           <strong><%= c.name %></strong><% if (c.own) { %> <span class="muted">(tu cuenta)</span><% } %>
           <div class="muted small">Admin: <%= c.admins || 'sin administrador' %></div>
           <% if (c.notes) { %><div class="muted small"><%= c.notes %></div><% } %>
-          <% if (!c.own && (c.plan.name || c.plan.base !== null)) { %>
-            <div class="small">
-              <%= c.plan.name || 'Plan' %><% if (c.plan.base !== null) { %>: US$<%= c.plan.base %><% if (c.plan.extras) { %> + <%= c.plan.extras %> extra<%= c.plan.extras === 1 ? '' : 's' %> × US$<%= c.plan.extraPrice ?? 0 %> = <strong>US$<%= c.plan.total %>/mes</strong><% } else { %>/mes<% } %><% } %>
-            </div>
-          <% } %>
         </td>
         <td>
-          <% if (c.expires_at === null) { %>
-            <span class="badge state-open">No vence</span>
-          <% } else if (c.expired) { %>
-            <span class="badge state-unlinked">Vencida</span>
+          <% if (c.expired) { %>
+            <span class="badge state-unlinked">Desactivada</span>
             <div class="muted small">desde el <%= fmtDay(c.expires_at) %></div>
+          <% } else if (c.expires_at === null) { %>
+            <span class="badge state-open">Activa</span>
           <% } else { %>
-            <span class="badge <%= c.daysLeft <= 7 ? 'state-warn' : 'state-open' %>"><%= c.daysLeft === 0 ? 'Vence hoy' : c.daysLeft === 1 ? 'Vence mañana' : 'Quedan ' + c.daysLeft + ' días' %></span>
-            <div class="muted small">hasta el <%= fmtDay(c.expires_at) %></div>
+            <span class="badge <%= c.daysLeft <= 7 ? 'state-warn' : 'state-open' %>">Activa</span>
+            <div class="muted small">se desactiva <%= c.daysLeft === 0 ? 'hoy a la noche' : c.daysLeft === 1 ? 'mañana' : 'el ' + fmtDay(c.expires_at) %></div>
           <% } %>
         </td>
         <td class="small">
@@ -122,33 +51,36 @@
           <% } else { %>
             Admin + <strong class="<%= c.seats_used > c.user_limit ? 'error-text' : '' %>"><%= c.seats_used %> de <%= c.user_limit %></strong> usuarios ·
           <% } %>
-          <%= c.number_count %> número<%= c.number_count === 1 ? '' : 's' %> ·
+          <%= c.number_count %> número<%= c.number_count === 1 ? '' : 's' %><% if (!c.own && c.numbers_per_user !== null) { %> (hasta <%= c.numbers_per_user %> por usuario)<% } %> ·
           <%= c.pending %> programada<%= c.pending === 1 ? '' : 's' %>
         </td>
         <td class="actions client-actions">
           <% if (!c.own) { %>
+            <% if (c.expired) { %>
+              <form method="post" action="/clients/<%= c.id %>/expiry"><input type="hidden" name="action" value="activate"><button class="primary">Activar</button></form>
+            <% } else { %>
+              <form method="post" action="/clients/<%= c.id %>/expiry" onsubmit="return confirm('¿Desactivar a este cliente? Nadie de la cuenta va a poder entrar, no se publica nada y sus números quedan en pausa hasta que lo actives.')"><input type="hidden" name="action" value="block"><button class="danger">Desactivar</button></form>
+            <% } %>
             <div class="row">
-              <% [30, 90, 365].forEach(d => { %>
-                <form method="post" action="/clients/<%= c.id %>/expiry"><input type="hidden" name="add_days" value="<%= d %>"><button>+<%= d === 365 ? '1 año' : d + ' días' %></button></form>
-              <% }) %>
+              <span class="small">Usuarios: <strong><%= c.user_limit === null ? 'sin límite' : c.user_limit %></strong></span>
+              <form method="post" action="/clients/<%= c.id %>/users"><input type="hidden" name="step" value="-1"><button title="Un usuario menos" <%= c.user_limit === 0 ? 'disabled' : '' %>>−1</button></form>
+              <form method="post" action="/clients/<%= c.id %>/users"><input type="hidden" name="step" value="1"><button title="Un usuario más">+1 usuario</button></form>
             </div>
-            <div class="row">
-              <span class="small">Usuarios permitidos: <strong><%= c.user_limit === null ? 'sin límite' : c.user_limit %></strong></span>
-              <form method="post" action="/clients/<%= c.id %>/users"><input type="hidden" name="step" value="-1"><button title="Quitar un usuario del plan" <%= c.user_limit === 0 ? 'disabled' : '' %>>−1</button></form>
-              <form method="post" action="/clients/<%= c.id %>/users"><input type="hidden" name="step" value="1"><button title="Sumar un usuario extra">+1 usuario</button></form>
-            </div>
-            <form method="post" action="/clients/<%= c.id %>/expiry" class="row">
-              <input type="date" name="expires_at" value="<%= c.expiresInput %>" required>
-              <button>Poner fecha</button>
-            </form>
-            <div class="row">
-              <% if (!c.expired) { %>
-                <form method="post" action="/clients/<%= c.id %>/expiry" onsubmit="return confirm('¿Bloquear a este cliente ahora? Se cierran sus sesiones y no se publica nada hasta que le pongas una fecha nueva.')"><input type="hidden" name="action" value="block"><button class="link danger">Bloquear ahora</button></form>
+            <details>
+              <summary>Desactivar sola en una fecha</summary>
+              <div class="row">
+                <% [30, 90, 365].forEach(d => { %>
+                  <form method="post" action="/clients/<%= c.id %>/expiry"><input type="hidden" name="add_days" value="<%= d %>"><button>+<%= d === 365 ? '1 año' : d + ' días' %></button></form>
+                <% }) %>
+              </div>
+              <form method="post" action="/clients/<%= c.id %>/expiry" class="row">
+                <input type="date" name="expires_at" value="<%= c.expiresInput %>" required>
+                <button>Poner fecha</button>
+              </form>
+              <% if (c.expires_at !== null && !c.expired) { %>
+                <form method="post" action="/clients/<%= c.id %>/expiry"><input type="hidden" name="action" value="never"><button class="link">Sacar la fecha</button></form>
               <% } %>
-              <% if (c.expires_at !== null) { %>
-                <form method="post" action="/clients/<%= c.id %>/expiry" onsubmit="return confirm('¿Dejar esta cuenta sin vencimiento?')"><input type="hidden" name="action" value="never"><button class="link">Sin vencimiento</button></form>
-              <% } %>
-            </div>
+            </details>
           <% } %>
           <details>
             <summary>Editar datos</summary>
@@ -156,10 +88,8 @@
               <label>Nombre <input name="name" value="<%= c.name %>" required></label>
               <label>Notas <input name="notes" value="<%= c.notes %>"></label>
               <% if (!c.own) { %>
-                <label>Plan <input name="plan_name" value="<%= c.plan_name || '' %>" maxlength="60"></label>
-                <label>Precio por mes (US$) <input name="plan_price" inputmode="decimal" value="<%= c.plan_price ?? '' %>"></label>
-                <label>Usuarios incluidos en el precio <input name="plan_users" type="number" min="0" max="100" value="<%= c.plan.included %>" required></label>
-                <label>Precio por usuario extra (US$) <input name="extra_user_price" inputmode="decimal" value="<%= c.extra_user_price ?? '' %>"></label>
+                <label>Usuarios para su equipo <input name="user_limit" type="number" min="0" max="100" value="<%= c.user_limit ?? '' %>" required></label>
+                <label>Números por usuario <input name="numbers_per_user" type="number" min="0" max="100" value="<%= c.numbers_per_user ?? 2 %>" required></label>
               <% } %>
               <button>Guardar</button>
             </form>
@@ -180,5 +110,13 @@
     </tbody>
   </table>
 </section>
-<script src="/static/clients.js"></script>
+
+<section class="card">
+  <h2>Tu contacto</h2>
+  <p class="muted small">Tus clientes lo ven en "Mi plan" para pedirte que reactives la cuenta o sumes usuarios.</p>
+  <form method="post" action="/clients/contact" class="row">
+    <input name="contact" value="<%= contact %>" maxlength="300" placeholder="Ej.: WhatsApp +54 9 11 1234-5678">
+    <button>Guardar</button>
+  </form>
+</section>
 <%- include('partials/foot') %>

@@ -58,20 +58,17 @@ El panel queda en el puerto 3000. Para crear el primer administrador necesitás 
 
 Para usarlo desde afuera conviene ponerle un dominio con HTTPS (por ejemplo con Caddy o Nginx delante) y configurar `SECURE_COOKIES=true`.
 
-## Clientes y vencimientos
+## Clientes
 
 Para vender el panel a otras personas, cada cliente es una **cuenta** separada:
 
-- Quien instala el sistema (el que crea el primer usuario) es el **superadministrador**. En la sección *Clientes* crea cada cliente con su administrador y una fecha de vencimiento, y la extiende (+30 días, +90 días, +1 año o una fecha a mano), la bloquea en el momento o la deja sin vencimiento.
-- El administrador de cada cliente crea sus subcuentas en *Usuarios*. Todas comparten el vencimiento de su cuenta.
-- Cada cliente ve solo sus números, canales, publicaciones, biblioteca e imágenes. El superadministrador tampoco mezcla los datos de los clientes con los suyos.
-- Al pasar la fecha (al final de ese día), nadie de la cuenta puede entrar y sus publicaciones programadas no salen: se marcan como fallidas con el motivo. Los números quedan vinculados, así que al renovar no hay que escanear el QR de nuevo. Siete días antes, el panel del cliente muestra un aviso.
-- Al actualizar una instalación que ya tenía datos, todo lo existente pasa a la *Cuenta principal*, que no vence, y el primer administrador queda como superadministrador. No se pierde nada.
-
-- **Planes y usuarios:** el superadmin arma planes modelo (nombre, precio por mes, usuarios incluidos, precio del usuario extra) y elige uno al crear cada cliente; los valores se copian al cliente y se pueden retocar. El admin del cliente puede crear tantos usuarios como permita su plan (sin contarse a sí mismo); con "+1 usuario" se le suma un extra. Arriba de *Clientes* se ve la facturación mensual de los clientes al día.
-- **Mi plan:** el admin de cada cliente ve su plan, cuánto paga, sus usuarios, el vencimiento y el contacto que cargás en *Clientes*.
-
-La renovación es manual: el cobro se arregla por fuera del panel.
+- Quien instala el sistema (el que crea el primer usuario) es el **superadministrador**. En *Clientes* crea cada cliente con su administrador y lo **activa o desactiva** con un botón. Opcionalmente, una fecha en la que se desactiva sola. El precio y el cobro se arreglan por fuera del panel.
+- El administrador de cada cliente crea las cuentas de su equipo en *Usuarios*, hasta la cantidad que le diste (2 por defecto, sin contarlo a él). "+1 usuario" le suma uno.
+- **Números por usuario:** cada persona vincula hasta 2 números a su nombre (se cambia por cliente) y ve solo los suyos. El administrador ve los de todo su equipo y puede cargar números "para toda la cuenta", que usa todo el equipo.
+- Cada cliente ve solo lo suyo (números, canales, publicaciones, biblioteca, imágenes) y lo de los que dependen de él; nunca lo de otros clientes.
+- Cliente desactivado: nadie de la cuenta entra, sus publicaciones programadas no salen (quedan como fallidas con el motivo) y sus números quedan **en pausa**: se desconectan de WhatsApp pero siguen vinculados. Al activarlo se reconectan solos, sin escanear el QR.
+- En *Mi plan* el admin del cliente ve su estado, sus límites y el contacto que cargás en *Clientes*.
+- Al actualizar una instalación con datos, todo lo existente pasa a la *Cuenta principal*, que nunca se desactiva ni tiene límites, y el primer administrador queda como superadministrador.
 
 ## Si te roban el usuario
 

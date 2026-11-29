@@ -102,6 +102,11 @@ function migrateAccounts(db) {
   }
   // Cuántos usuarios puede tener el cliente además de su administrador
   // principal (el que creó el superadmin). NULL = sin límite.
+  // Dueño del número: NULL = de toda la cuenta (lo usan todos). Si el dueño se
+  // borra, el número pasa a ser de la cuenta.
+  if (!cols('numbers').includes('owner_id')) db.exec('ALTER TABLE numbers ADD COLUMN owner_id INTEGER REFERENCES users(id) ON DELETE SET NULL');
+  // Cuántos números puede tener a su nombre cada usuario. NULL = sin límite.
+  if (!cols('accounts').includes('numbers_per_user')) db.exec('ALTER TABLE accounts ADD COLUMN numbers_per_user INTEGER');
   if (!cols('accounts').includes('user_limit')) db.exec('ALTER TABLE accounts ADD COLUMN user_limit INTEGER');
   // Plan que paga el cliente (solo informativo: el cobro es por fuera).
   // plan_users = usuarios incluidos en el precio; lo que pase de ahí son extras.
@@ -123,9 +128,11 @@ function migrateAccounts(db) {
     name TEXT NOT NULL,
     price REAL,
     users INTEGER NOT NULL DEFAULT 2,
+    numbers_per_user INTEGER NOT NULL DEFAULT 2,
     extra_user_price REAL,
     created_at INTEGER NOT NULL
   )`);
+  if (!cols('plans').includes('numbers_per_user')) db.exec('ALTER TABLE plans ADD COLUMN numbers_per_user INTEGER NOT NULL DEFAULT 2');
   const orphans =
     db.prepare('SELECT COUNT(*) AS n FROM users WHERE account_id IS NULL').get().n +
     db.prepare('SELECT COUNT(*) AS n FROM numbers WHERE account_id IS NULL').get().n;

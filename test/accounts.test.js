@@ -119,7 +119,7 @@ test('clientes con vencimiento y datos separados', async (t) => {
   assert.equal((await req('GET', '/uploads/1-bbbbbbbbbbbb.jpg', { cookie: boss })).res.status, 200);
 
   // El cliente arma lo suyo: número, canal, subcuenta y publicación.
-  await req('POST', '/numbers', { body: { label: 'Número Pérez' }, cookie: perez });
+  await req('POST', '/numbers', { body: { label: 'Número Pérez', owner: 'account' }, cookie: perez });
   const perezNumber = db.prepare("SELECT id FROM numbers WHERE label = 'Número Pérez'").get().id;
   await req('POST', `/numbers/${perezNumber}/channels`, { body: { link: 'https://whatsapp.com/channel/B' }, cookie: perez });
   const perezChannel = db.prepare('SELECT id FROM channels WHERE number_id = ?').get(perezNumber).id;
@@ -144,32 +144,15 @@ test('clientes con vencimiento y datos separados', async (t) => {
   await req('POST', `/clients/${client.id}/users`, { body: { user_limit: '1' }, cookie: boss });
   assert.equal(db.prepare('SELECT COUNT(*) AS n FROM users WHERE account_id = ?').get(client.id).n, 4);
   assert.match((await req('GET', '/clients', { cookie: boss })).text, /3 de 1/);
-  // Mi plan: el admin del cliente ve su plan, el total y tu contacto; contenidos no.
+  // Mi plan: el admin del cliente ve su estado, sus límites y tu contacto; contenidos no.
   await req('POST', '/clients/contact', { body: { contact: 'WhatsApp +54 9 11 5555-0000' }, cookie: boss });
-  await req('POST', `/clients/${client.id}/rename`, {
-    body: { name: 'Agencia Pérez', notes: '', plan_name: 'Mensual', plan_price: '25', plan_users: '2', extra_user_price: '10' }, cookie: boss,
-  });
+  await req('POST', `/clients/${client.id}/rename`, { body: { name: 'Agencia Pérez', notes: '', user_limit: '4', numbers_per_user: '3' }, cookie: boss });
   const plan = (await req('GET', '/plan', { cookie: perez })).text;
-  assert.match(plan, /US\$25 por mes/);
-  assert.match(plan, /Total por mes<\/th><td><strong>US\$25/, 'límite 1 < 2 incluidos: sin extras');
+  assert.match(plan, /3 de 4/);
+  assert.match(plan, /Hasta 3 por usuario/);
   assert.match(plan, /5555-0000/);
   assert.doesNotMatch(plan, /Cuenta principal|jefe/, 'no ve nada de otras cuentas');
   assert.equal((await req('GET', '/plan', { cookie: lucia })).res.status, 403);
-  await req('POST', `/clients/${client.id}/users`, { body: { user_limit: '4' }, cookie: boss });
-  assert.match((await req('GET', '/plan', { cookie: perez })).text, /Total por mes<\/th><td><strong>US\$45/, '25 + 2 extras × 10');
-  assert.match((await req('GET', '/clients', { cookie: boss })).text, /US\$45\/mes/);
-
-  // Planes modelo y facturación del mes.
-  await req('POST', '/plans', { body: { plan_name: 'Pro', plan_price: '200', users: '5', extra_user_price: '15' }, cookie: boss });
-  assert.equal((await req('POST', '/plans', { body: { plan_name: 'X', users: '1' }, cookie: perez })).res.status, 403);
-  const pro = db.prepare("SELECT * FROM plans WHERE name = 'Pro'").get();
-  assert.equal(pro.price, 200);
-  await req('POST', '/plans', { body: { id: String(pro.id), plan_name: 'Pro', plan_price: '250', users: '5', extra_user_price: '15' }, cookie: boss });
-  assert.equal(db.prepare('SELECT price FROM plans WHERE id = ?').get(pro.id).price, 250);
-  const summary = (await req('GET', '/clients', { cookie: boss })).text;
-  assert.match(summary, /Facturación mensual<\/span><strong>US\$45</);
-  assert.match(summary, /data-price="250"/);
-
   // La cuenta principal no tiene límite.
   await req('POST', '/users', { body: { username: 'ana1', password: 'secreto123', role: 'editor' }, cookie: boss });
   await req('POST', '/users', { body: { username: 'ana2', password: 'secreto123', role: 'editor' }, cookie: boss });
@@ -190,7 +173,7 @@ test('clientes con vencimiento y datos separados', async (t) => {
   const denied = await login('lucia');
   assert.equal(denied.res.status, 403);
   assert.equal(denied.cookie, undefined);
-  assert.match(denied.text, /cuenta está vencida/);
+  assert.match(denied.text, /cuenta está desactivada/);
   // El superadmin sigue entrando y no se puede bloquear a sí mismo.
   assert.equal((await req('GET', '/posts', { cookie: boss })).res.status, 200);
   await req('POST', `/clients/1/expiry`, { body: { action: 'block' }, cookie: boss });

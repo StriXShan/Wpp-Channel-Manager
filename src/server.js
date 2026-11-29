@@ -3,6 +3,7 @@ import { openDb } from './db.js';
 import { WhatsAppManager } from './whatsapp.js';
 import { Scheduler } from './scheduler.js';
 import { createApp } from './app.js';
+import { syncConnections } from './connections.js';
 
 const db = openDb(config.dbPath);
 const wa = new WhatsAppManager({
@@ -23,5 +24,13 @@ app.listen(config.port, config.host, () => {
   if (noUsers) console.log(`Primer uso: el código de instalación para crear el administrador es ${config.setupToken}`);
 });
 
-await wa.restoreAll(db.prepare('SELECT id FROM numbers').all().map((n) => n.id));
+// Los números de cuentas vencidas arrancan en pausa; el resto se reconecta.
+const expiredNumbers = db
+  .prepare('SELECT n.id FROM numbers n JOIN accounts a ON a.id = n.account_id WHERE a.expires_at IS NOT NULL AND a.expires_at < ?')
+  .all(Date.now())
+  .map((n) => n.id);
+for (const id of expiredNumbers) wa.pause(id);
+await wa.restoreAll(db.prepare('SELECT id FROM numbers').all().map((n) => n.id).filter((id) => !expiredNumbers.includes(id)));
+// Cada minuto: pausa los que vencieron y reanuda los que se renovaron.
+setInterval(() => syncConnections(db, wa).catch((err) => console.error('sync', err)), 60000);
 scheduler.start(config.schedulerIntervalMs);
