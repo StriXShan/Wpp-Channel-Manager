@@ -31,7 +31,7 @@ Abrí http://localhost:3000 y creá el usuario administrador. Te va a pedir el *
 
 ### Con el script (Ubuntu 24.04, sin Docker)
 
-`deploy/install.sh` deja todo andando en un VPS limpio: Node.js 22, la app como servicio (`wcm`) que arranca sola y solo escucha en `127.0.0.1`, Nginx con HTTPS de Let's Encrypt, firewall (solo SSH y web) y una copia diaria de los datos en `/root/backups`. Antes, el dominio tiene que apuntar a la IP del VPS (registro A).
+`deploy/install.sh` deja todo andando en un VPS limpio: 2 GB de swap si el VPS casi no tiene, Node.js 22, la app como servicio (`wcm`) que arranca sola y solo escucha en `127.0.0.1`, Nginx con HTTPS de Let's Encrypt, firewall (solo SSH y web) y una copia diaria de los datos en `/root/backups`. Antes, el dominio tiene que apuntar a la IP del VPS (registro A).
 
 ```bash
 # desde tu compu, con WCM.zip (git archive --prefix=WCM/) e install.sh en la misma carpeta

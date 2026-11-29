@@ -29,6 +29,20 @@ apt-get update -q
 apt-get upgrade -yq
 apt-get install -yq curl unzip rsync nginx certbot python3-certbot-nginx ufw unattended-upgrades
 
+# Con 2 GB de RAM, npm install y sharp pueden quedarse sin memoria: se suma
+# un archivo de intercambio (swap) de 2 GB si el servidor casi no tiene.
+SWAP_MB=$(free -m | awk '/^Swap:/ {print $2}')
+if [ "${SWAP_MB:-0}" -lt 1024 ] && [ ! -f /swapfile ]; then
+  say "Creando 2 GB de swap"
+  fallocate -l 2G /swapfile 2>/dev/null || dd if=/dev/zero of=/swapfile bs=1M count=2048 status=none
+  chmod 600 /swapfile
+  mkswap /swapfile >/dev/null
+  swapon /swapfile
+  grep -q '^/swapfile ' /etc/fstab || echo '/swapfile none swap sw 0 0' >> /etc/fstab
+  echo 'vm.swappiness=10' > /etc/sysctl.d/99-wcm-swap.conf
+  sysctl -q -p /etc/sysctl.d/99-wcm-swap.conf
+fi
+
 if ! command -v node >/dev/null || [ "$(node -p 'process.versions.node.split(".")[0]')" -lt 22 ]; then
   say "Instalando Node.js 22"
   curl -fsSL https://deb.nodesource.com/setup_22.x | bash -
