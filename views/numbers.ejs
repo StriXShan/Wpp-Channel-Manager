@@ -1,14 +1,30 @@
 <%- include('partials/head', { title: 'Números y canales' }) %>
 <div class="page-head"><h1>Números y canales</h1><a class="muted small" href="/help#numeros">¿Cómo vinculo un número?</a></div>
 
+<% if (expired) { %><div class="notice warn">La cuenta está vencida: los números quedan en pausa (siguen vinculados) y se reconectan solos cuando se renueve.</div><% } %>
 <div class="card">
   <h2>Agregar un número</h2>
   <p class="muted">Usá números dedicados a esto, no tu WhatsApp personal. Vas a necesitar el celular de ese número para escanear el QR.</p>
+  <% if (limit !== null) { %>
+    <p class="small">Cada usuario puede tener hasta <strong><%= limit %></strong> número<%= limit === 1 ? '' : 's' %> a su nombre. Vos tenés <strong><%= mine %></strong>.</p>
+  <% } %>
+  <% if (canAdd) { %>
   <form method="post" action="/numbers" class="row">
     <input name="label" placeholder="Nombre para reconocerlo (ej.: Número 1)" required>
+    <% if (user.role === 'admin') { %>
+      <select name="owner" title="De quién es el número">
+        <option value="account">Para toda la cuenta</option>
+        <option value="me" <%= limit === null || mine < limit ? '' : 'disabled' %>>A mi nombre</option>
+      </select>
+    <% } %>
     <button class="primary">Agregar y escanear QR</button>
   </form>
+  <% if (user.role === 'admin') { %><p class="muted small">"Para toda la cuenta" lo puede usar todo el equipo y no cuenta en el límite de nadie. Los números que carga cada persona son solo suyos.</p><% } %>
+  <% } else { %>
+    <p class="notice warn">Ya tenés <%= mine %> número<%= mine === 1 ? '' : 's' %>, el máximo de tu plan. Para sumar otro, pedíselo a tu administrador.</p>
+  <% } %>
 </div>
+<% if (!numbers.length && user.role !== 'admin') { %><p class="muted">Todavía no tenés números a tu nombre. Igual podés publicar en los canales de los números de toda la cuenta.</p><% } %>
 
 <% numbers.forEach(n => { %>
 <section class="card number">
@@ -16,6 +32,7 @@
     <div>
       <h2><%= n.label %></h2>
       <span class="muted"><%= n.phone ? '+' + n.phone : 'Sin número detectado' %></span>
+      <% if (user.role === 'admin') { %><span class="muted small"> · <%= n.owner ? 'De ' + n.owner : 'De toda la cuenta' %></span><% } %>
     </div>
     <span class="badge state-<%= n.status.state %>"><%= NUMBER_STATES[n.status.state] || n.status.state %></span>
   </div>
@@ -27,6 +44,15 @@
       <form method="post" action="/numbers/<%= n.id %>/logout" onsubmit="return confirm('¿Desvincular este número? Habrá que volver a escanear el QR.')"><button class="link">Desvincular</button></form>
     <% } %>
     <form method="post" action="/numbers/<%= n.id %>/delete" onsubmit="return confirm('¿Borrar este número con sus canales y publicaciones?')"><button class="link danger">Borrar</button></form>
+    <% if (user.role === 'admin') { %>
+      <form method="post" action="/numbers/<%= n.id %>/owner" class="row">
+        <select name="owner" aria-label="Dueño del número">
+          <option value="account" <%= n.owner_id ? '' : 'selected' %>>Toda la cuenta</option>
+          <% members.forEach(m => { %><option value="<%= m.id %>" <%= n.owner_id === m.id ? 'selected' : '' %>><%= m.username %></option><% }) %>
+        </select>
+        <button class="link">Cambiar dueño</button>
+      </form>
+    <% } %>
   </div>
 
   <h3>Canales</h3>

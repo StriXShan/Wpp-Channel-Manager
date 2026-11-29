@@ -196,3 +196,4 @@ code { background: var(--bg); padding: 1px 6px; border-radius: 6px; font-size: .
 .alert-item { padding: 12px 16px; }
 .alert-item p { margin: 4px 0 6px; }
 .alert-item.read { opacity: .65; }
+button.danger:not(.link) { background: var(--danger); border-color: var(--danger); color: #fff; }

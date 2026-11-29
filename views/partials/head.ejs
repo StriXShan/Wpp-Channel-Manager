@@ -30,8 +30,8 @@
   <nav>
     <a href="/posts" class="<%= path.startsWith('/posts') ? 'active' : '' %>">Publicaciones</a>
     <a href="/library" class="<%= path.startsWith('/library') ? 'active' : '' %>">Biblioteca</a>
+    <a href="/numbers" class="<%= path.startsWith('/numbers') ? 'active' : '' %>"><%= user.role === 'admin' ? 'Números y canales' : 'Mis números' %></a>
     <% if (user.role === 'admin') { %>
-      <a href="/numbers" class="<%= path.startsWith('/numbers') ? 'active' : '' %>">Números y canales</a>
       <a href="/users" class="<%= path.startsWith('/users') ? 'active' : '' %>">Usuarios</a>
     <% } %>
     <% if (user.role === 'admin' && !user.superadmin) { %>

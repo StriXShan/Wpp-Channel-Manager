@@ -51,6 +51,7 @@ export class WhatsAppManager {
   /** Empieza a vincular: genera el QR para escanear desde el celular. */
   async startLink(numberId) {
     const e = this.entries.get(numberId);
+    if (e?.state === 'paused') return;
     if (e && (e.state === 'open' || e.state === 'qr' || e.state === 'connecting')) return;
     await this.connect(numberId, { linking: true });
   }
@@ -109,7 +110,7 @@ export class WhatsAppManager {
         if (linked || stillLinking || code === DisconnectReason.restartRequired) {
           entry.state = 'connecting';
           const delay = code === DisconnectReason.restartRequired ? 0 : 5000;
-          setTimeout(() => this.connect(numberId).catch((err) => logger.error({ err }, 'reconnect failed')), delay);
+          setTimeout(() => !this.isPaused(numberId) && this.connect(numberId).catch((err) => logger.error({ err }, 'reconnect failed')), delay);
         } else {
           entry.state = 'unlinked';
           entry.qr = null;
@@ -119,6 +120,36 @@ export class WhatsAppManager {
         }
       }
     });
+  }
+
+  /**
+   * Pausa un número sin desvincularlo: corta la conexión pero guarda la sesión,
+   * así al reanudar no hay que volver a escanear el QR. Se usa con las cuentas vencidas.
+   */
+  pause(numberId) {
+    const e = this.entries.get(numberId);
+    const sock = e?.sock;
+    if (e) e.sock = null; // su aviso de "conexión cerrada" se ignora: no reconecta
+    this.entries.set(numberId, { state: 'paused', qr: null, error: null, sock: null });
+    if (sock) {
+      try {
+        sock.end(undefined);
+      } catch {}
+    }
+  }
+
+  isPaused(numberId) {
+    return this.entries.get(numberId)?.state === 'paused';
+  }
+
+  /** Vuelve a conectar un número pausado (si tiene sesión guardada). */
+  async resume(numberId) {
+    if (!this.isPaused(numberId)) return;
+    if (!this.hasSession(numberId)) {
+      this.entries.set(numberId, { state: 'unlinked', qr: null, error: null, sock: null });
+      return;
+    }
+    await this.connect(numberId);
   }
 
   /** Cierra la sesión en WhatsApp y borra los datos guardados de ese número. */

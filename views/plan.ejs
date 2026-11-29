@@ -2,40 +2,34 @@
 <div class="page-head"><h1>Mi plan</h1></div>
 
 <section class="card">
-  <h2><%= plan.name || 'Plan' %> <span class="muted">· <%= account.name %></span></h2>
+  <h2><%= account.name %><% if (plan.name) { %> <span class="muted">· <%= plan.name %></span><% } %></h2>
   <table class="table">
     <tbody>
-      <% if (plan.base !== null) { %>
-        <tr><th>Precio del plan</th><td>US$<%= plan.base %> por mes</td></tr>
-      <% } %>
-      <tr><th>Usuarios incluidos</th><td><%= plan.included %>, además de tu usuario de administrador</td></tr>
-      <% if (plan.extras) { %>
-        <tr><th>Usuarios extra</th><td><%= plan.extras %><% if (plan.extraPrice !== null) { %> × US$<%= plan.extraPrice %> por mes<% } %></td></tr>
+      <tr><th>Estado</th><td>
+        <% if (account.expires_at === null) { %><span class="badge state-open">Activa</span>
+        <% } else { %>
+          <span class="badge <%= daysLeft <= 7 ? 'state-warn' : 'state-open' %>">Activa</span>
+          hasta el <%= fmtDay(account.expires_at) %><% if (daysLeft <= 7) { %> (<%= daysLeft === 0 ? 'hoy' : daysLeft === 1 ? 'mañana' : 'en ' + daysLeft + ' días' %>)<% } %>
+        <% } %>
+      </td></tr>
+      <tr><th>Usuarios para tu equipo</th><td><%= seats.used %><% if (seats.limit !== null) { %> de <%= seats.limit %><% } %>, sin contarte a vos · <a href="/users">Ver usuarios</a></td></tr>
+      <% if (account.numbers_per_user !== null) { %>
+        <tr><th>Números de WhatsApp</th><td>Hasta <%= account.numbers_per_user %> por usuario</td></tr>
       <% } %>
       <% if (plan.total !== null) { %>
         <tr><th>Total por mes</th><td><strong>US$<%= plan.total %></strong></td></tr>
       <% } %>
-      <tr><th>Usuarios en uso</th><td><%= seats.used %><% if (seats.limit !== null) { %> de <%= seats.limit %><% } %> · <a href="/users">Ver usuarios</a></td></tr>
-      <tr><th>Vencimiento</th><td>
-        <% if (account.expires_at === null) { %>No vence
-        <% } else { %>
-          Hasta el <%= fmtDay(account.expires_at) %>
-          <% if (daysLeft === 0) { %><span class="badge state-warn">Vence hoy</span>
-          <% } else if (daysLeft <= 7) { %><span class="badge state-warn"><%= daysLeft === 1 ? 'Vence mañana' : 'Quedan ' + daysLeft + ' días' %></span>
-          <% } else { %><span class="muted">(quedan <%= daysLeft %> días)</span><% } %>
-        <% } %>
-      </td></tr>
     </tbody>
   </table>
 </section>
 
 <section class="card">
-  <h2>Renovar o sumar usuarios</h2>
+  <h2>Sumar usuarios o reactivar la cuenta</h2>
   <% if (contact) { %>
     <p>Escribile a quien administra tu acceso: <strong><%= contact %></strong></p>
   <% } else { %>
     <p class="muted">Hablá con quien te dio el acceso al panel.</p>
   <% } %>
-  <p class="muted small">Si la cuenta vence, nadie de tu equipo puede entrar y las publicaciones programadas no salen hasta que se renueve. Tus números siguen vinculados.</p>
+  <p class="muted small">Si la cuenta se desactiva, nadie de tu equipo puede entrar y las publicaciones programadas no salen hasta que se reactive. Tus números siguen vinculados.</p>
 </section>
 <%- include('partials/foot') %>
