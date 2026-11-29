@@ -81,6 +81,9 @@ export function createApp({ db, wa, config }) {
   // Con Docker el proxy llega desde la red interna: ver TRUST_PROXY en el README.
   app.set('trust proxy', config.trustProxy || 'loopback');
   app.use(securityHeaders);
+  // Con HTTPS (en el VPS) el navegador recuerda que este sitio solo va por HTTPS.
+  // Se empieza con un día; se puede alargar cuando todo esté estable.
+  if (config.secureCookies) app.use((req, res, next) => (res.set('Strict-Transport-Security', 'max-age=86400'), next()));
   app.use(sameOrigin);
   app.use(express.urlencoded({ extended: false }));
   app.use('/static', express.static(path.join(root, 'public')));
