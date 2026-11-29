@@ -102,7 +102,7 @@
 <section class="card help" id="numeros">
   <h2><%= isAdmin ? 'Números y canales' : 'Mis números' %></h2>
   <% if (isAdmin) { %>
-    <p>Cada persona del equipo puede tener sus propios números (hasta el límite de la cuenta) y ve solo los suyos. Vos ves todos, y podés cargar números <b>para toda la cuenta</b>, que puede usar todo el equipo y no cuentan en el límite de nadie. Con <b>Cambiar dueño</b> pasás un número de una persona a otra.</p>
+    <p>Cada persona del equipo puede tener sus propios números (hasta el límite de la cuenta) y ve solo los suyos. Vos ves todos, y podés cargar números <b>para toda la cuenta</b>, que puede usar todo el equipo (cuentan dentro de tu límite). Con <b>Cambiar dueño</b> pasás un número de una persona a otra.</p>
   <% } else { %>
     <p>En <b>Mis números</b> vinculás los números que van a ser tuyos (hasta el límite que te dé tu administrador). Solo vos los ves. Además podés publicar en los canales de los números que el administrador cargó para toda la cuenta.</p>
   <% } %>
@@ -125,10 +125,14 @@
     <li><b>Contenidos</b>: carga y programa publicaciones, usa la biblioteca y ve solo lo suyo.</li>
   </ul>
   <ol class="steps">
-    <li>En <b>Usuarios</b>, tocá <b>Agregar administrador</b> o <b>Agregar a contenidos</b>, completá usuario y contraseña y tocá <b>Crear</b>.</li>
+    <li>En <b>Usuarios</b>, tocá <b><%= isSuper ? 'Agregar administrador o Agregar a contenidos' : 'Agregar a contenidos' %></b>, completá usuario y contraseña y tocá <b>Crear</b>.</li>
     <li>Pasale el usuario y la contraseña a la persona. Puede cambiar la contraseña en <b>Mi cuenta</b>.</li>
   </ol>
-  <p class="muted">Desde ahí también podés cambiar el rol de alguien, ponerle una contraseña nueva o sacarle la verificación en dos pasos si perdió el celular.</p>
+  <% if (isSuper) { %>
+    <p class="muted">Desde ahí también podés cambiar el rol de alguien, ponerle una contraseña nueva o sacarle la verificación en dos pasos si perdió el celular. Solo vos podés crear administradores o cambiar roles.</p>
+  <% } else { %>
+    <p class="muted">Desde ahí también le podés poner una contraseña nueva a alguien de tu equipo o sacarle la verificación en dos pasos si perdió el celular. Para sumar otro administrador, pedíselo a quien te dio el acceso.</p>
+  <% } %>
 </section>
 
 <% if (!isSuper) { %>
