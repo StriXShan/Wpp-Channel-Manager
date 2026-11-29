@@ -43,6 +43,7 @@
   </nav>
   <form method="post" action="/logout" class="logout">
     <button type="button" class="theme-toggle" onclick="toggleTheme()" title="Cambiar entre modo claro y oscuro" aria-label="Cambiar entre modo claro y oscuro"><span class="to-light">☀</span><span class="to-dark">☾</span></button>
+    <a class="muted<%= path.startsWith('/alerts') ? ' active' : '' %>" href="/alerts" title="Avisos de fallas">Avisos<%= unreadAlerts ? ' (' + unreadAlerts + ')' : '' %></a>
     <a class="muted help-link<%= path.startsWith('/help') ? ' active' : '' %>" href="/help" title="Guía de uso">Ayuda</a>
     <a class="muted" href="/account" title="Mi cuenta"><%= user.username %></a>
     <button class="link">Salir</button>
@@ -52,6 +53,7 @@
 <button type="button" class="theme-toggle floating-toggle" onclick="toggleTheme()" title="Cambiar entre modo claro y oscuro" aria-label="Cambiar entre modo claro y oscuro"><span class="to-light">☀</span><span class="to-dark">☾</span></button>
 <% } %>
 <main class="<%= user ? '' : 'narrow' %>">
+<% if (unreadAlerts) { %><div class="notice error"><%= unreadAlerts === 1 ? 'Tenés 1 aviso' : 'Tenés ' + unreadAlerts + ' avisos' %> de publicaciones que fallaron. <a href="/alerts">Ver avisos</a></div><% } %>
 <% if (accountNotice) { %><div class="notice warn"><%= accountNotice %></div><% } %>
 <% if (flash) { %><div class="notice ok"><%= flash %></div><% } %>
 <% if (flashError) { %><div class="notice error"><%= flashError %></div><% } %>

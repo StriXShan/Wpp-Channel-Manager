@@ -30,8 +30,8 @@ export function buildMessages(post, uploadsDir) {
  * envía de a una, con una pausa entre envíos para no parecer un bot.
  */
 export class Scheduler {
-  constructor({ db, wa, uploadsDir, maxDelayMinutes = 15, gapMs = 4000, now = () => Date.now() }) {
-    Object.assign(this, { db, wa, uploadsDir, maxDelayMinutes, gapMs, now });
+  constructor({ db, wa, uploadsDir, maxDelayMinutes = 15, gapMs = 4000, now = () => Date.now(), onFail = null }) {
+    Object.assign(this, { db, wa, uploadsDir, maxDelayMinutes, gapMs, now, onFail });
     this.running = false;
   }
 
@@ -116,5 +116,7 @@ export class Scheduler {
     this.db
       .prepare("UPDATE posts SET status = 'failed', error = ?, updated_at = ? WHERE id = ?")
       .run(message, this.now(), id);
+    // Aviso a quien corresponde (admin de la cuenta o superadmin).
+    if (this.onFail) Promise.resolve(this.onFail(id, message)).catch((err) => console.error('aviso de falla', err));
   }
 }

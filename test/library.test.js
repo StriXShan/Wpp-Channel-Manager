@@ -89,3 +89,13 @@ test('guía de uso: cada rol ve sus temas', async () => {
   assert.doesNotMatch(forEditor, /Vincular un número|Clientes, planes/);
   assert.equal((await req('GET', '/help')).res.headers.get('location'), '/login');
 });
+
+test('avisos en el panel: se ven arriba, se listan y se marcan leídos', async () => {
+  const admin = (await req('POST', '/login', { body: { username: 'jefe', password: 'secreto123' } })).cookie;
+  const jefe = db.prepare("SELECT id FROM users WHERE username = 'jefe'").get().id;
+  db.prepare("INSERT INTO alerts (user_id, message, created_at) VALUES (?, 'Falló una publicación de ana', ?)").run(jefe, Date.now());
+  assert.match((await req('GET', '/posts', { cookie: admin })).text, /Tenés 1 aviso/);
+  assert.match((await req('GET', '/alerts', { cookie: admin })).text, /Falló una publicación de ana/);
+  await req('POST', '/alerts/read', { cookie: admin });
+  assert.doesNotMatch((await req('GET', '/posts', { cookie: admin })).text, /Tenés 1 aviso/);
+});

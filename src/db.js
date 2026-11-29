@@ -62,6 +62,18 @@ CREATE TABLE IF NOT EXISTS uploads (
   account_id INTEGER NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
   created_at INTEGER NOT NULL
 );
+-- Avisos de publicaciones fallidas para quien está "arriba" del autor.
+CREATE TABLE IF NOT EXISTS alerts (
+  id INTEGER PRIMARY KEY,
+  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  post_id INTEGER REFERENCES posts(id) ON DELETE SET NULL,
+  message TEXT NOT NULL,
+  created_at INTEGER NOT NULL,
+  read_at INTEGER,
+  -- off: sin canal externo · pending · sent · error · no_contact
+  external_status TEXT NOT NULL DEFAULT 'off'
+);
+CREATE INDEX IF NOT EXISTS alerts_user ON alerts (user_id, read_at);
 `;
 
 export function openDb(dbPath) {
@@ -71,6 +83,8 @@ export function openDb(dbPath) {
   db.exec(SCHEMA);
   const userCols = db.prepare('PRAGMA table_info(users)').all().map((c) => c.name);
   if (!userCols.includes('totp_secret')) db.exec('ALTER TABLE users ADD COLUMN totp_secret TEXT');
+  // Mail o WhatsApp donde recibir avisos de fallas (cuando se active el canal externo).
+  if (!userCols.includes('alert_contact')) db.exec('ALTER TABLE users ADD COLUMN alert_contact TEXT');
   const postCols = db.prepare('PRAGMA table_info(posts)').all().map((c) => c.name);
   // Índice de la opción correcta cuando la encuesta es un cuestionario.
   if (!postCols.includes('poll_correct')) db.exec('ALTER TABLE posts ADD COLUMN poll_correct INTEGER');

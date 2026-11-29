@@ -91,6 +91,7 @@ export function createApp({ db, wa, config }) {
       flash: req.query.ok || null,
       flashError: req.query.err || null,
       accountNotice: accountNotice(req.user),
+      unreadAlerts: req.user ? db.prepare('SELECT COUNT(*) AS n FROM alerts WHERE user_id = ? AND read_at IS NULL').get(req.user.id).n : 0,
     });
     next();
   });
@@ -307,6 +308,24 @@ export function createApp({ db, wa, config }) {
     db.prepare('DELETE FROM backup_codes WHERE user_id = ?').run(req.user.id);
     audit(db, { user: req.user, ip: req.ip, action: 'dos_pasos', detail: 'Desactivó la verificación en dos pasos' });
     back(res, '/account', 'Verificación en dos pasos desactivada.');
+  });
+
+  // ---------- Avisos de fallas ----------
+
+  app.get('/alerts', requireLogin, (req, res) => {
+    const alerts = db
+      .prepare(
+        `SELECT al.*, (n.account_id = ?) AS own FROM alerts al
+         LEFT JOIN posts p ON p.id = al.post_id LEFT JOIN channels c ON c.id = p.channel_id LEFT JOIN numbers n ON n.id = c.number_id
+         WHERE al.user_id = ? ORDER BY al.id DESC LIMIT 100`
+      )
+      .all(req.user.account_id, req.user.id);
+    res.render('alerts', { alerts });
+  });
+
+  app.post('/alerts/read', requireLogin, (req, res) => {
+    db.prepare('UPDATE alerts SET read_at = ? WHERE user_id = ? AND read_at IS NULL').run(Date.now(), req.user.id);
+    back(res, '/alerts', 'Avisos marcados como leídos.');
   });
 
   app.post('/account/password', requireLogin, (req, res) => {
