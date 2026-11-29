@@ -1,5 +1,5 @@
 import { config } from './config.js';
-import { openDb } from './db.js';
+import { cleanupDb, openDb } from './db.js';
 import { WhatsAppManager } from './whatsapp.js';
 import { Scheduler } from './scheduler.js';
 import { createApp } from './app.js';
@@ -35,4 +35,6 @@ for (const id of expiredNumbers) wa.pause(id);
 await wa.restoreAll(db.prepare('SELECT id FROM numbers').all().map((n) => n.id).filter((id) => !expiredNumbers.includes(id)));
 // Cada minuto: pausa los que vencieron y reanuda los que se renovaron.
 setInterval(() => syncConnections(db, wa).catch((err) => console.error('sync', err)), 60000);
+// Una vez por día: limpieza de sesiones vencidas.
+setInterval(() => cleanupDb(db), 24 * 3600 * 1000);
 scheduler.start(config.schedulerIntervalMs);

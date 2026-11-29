@@ -92,12 +92,29 @@ export function openDb(dbPath) {
   if (!postCols.includes('image_caption')) db.exec('ALTER TABLE posts ADD COLUMN image_caption TEXT');
   migrateAccounts(db);
   migrateLibrary(db);
+  // Índices para las búsquedas de todos los días (después de las migraciones,
+  // porque algunas columnas se agregan ahí).
+  db.exec(`
+    CREATE INDEX IF NOT EXISTS posts_channel ON posts (channel_id);
+    CREATE INDEX IF NOT EXISTS posts_author ON posts (created_by);
+    CREATE INDEX IF NOT EXISTS posts_image ON posts (image_path);
+    CREATE INDEX IF NOT EXISTS numbers_account ON numbers (account_id);
+    CREATE INDEX IF NOT EXISTS numbers_owner ON numbers (owner_id);
+    CREATE INDEX IF NOT EXISTS uploads_account ON uploads (account_id);
+    CREATE INDEX IF NOT EXISTS sessions_user ON sessions (user_id);
+  `);
+  cleanupDb(db);
   // Si el proceso se cortó en medio de un envío no sabemos si salió: se marca
   // como fallida para que alguien revise el canal antes de reintentar.
   db.prepare(
     "UPDATE posts SET status = 'failed', error = 'El sistema se reinició durante el envío. Revisá el canal antes de reintentar.' WHERE status = 'sending'"
   ).run();
   return db;
+}
+
+/** Borra las sesiones vencidas (nadie las puede usar y la tabla solo crece). */
+export function cleanupDb(db, now = Date.now()) {
+  db.prepare('DELETE FROM sessions WHERE expires_at < ?').run(now);
 }
 
 /**

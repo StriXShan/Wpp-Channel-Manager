@@ -49,6 +49,8 @@ export class LoginLimiter {
   }
 
   fail(ip, username) {
+    // Cada tanto se tiran las entradas viejas para que el registro no crezca sin fin.
+    if (this.failures.size > 1000) for (const k of [...this.failures.keys()]) this.recent(k);
     for (const k of [this.key(ip, username), this.key(ip, '*')]) this.failures.set(k, [...this.recent(k), this.now()]);
   }
 
