@@ -131,7 +131,7 @@ test('clientes con vencimiento y datos separados', async (t) => {
   assert.equal(client.user_limit, 2, 'por defecto incluye 2 usuarios');
   assert.match((await req('GET', '/users', { cookie: perez })).text, /Usás <strong>1<\/strong>/);
   await req('POST', '/users', { body: { username: 'mario', password: 'secreto123', role: 'editor' }, cookie: perez });
-  const full = await req('POST', '/users', { body: { username: 'tercero', password: 'secreto123', role: 'admin' }, cookie: perez });
+  const full = await req('POST', '/users', { body: { username: 'tercero', password: 'secreto123', role: 'editor' }, cookie: perez });
   assert.match(full.location, /pedí un usuario extra/);
   assert.equal(db.prepare("SELECT COUNT(*) AS n FROM users WHERE username = 'tercero'").get().n, 0);
   assert.doesNotMatch((await req('GET', '/users', { cookie: perez })).text, /Agregar a contenidos/, 'sin lugar no se ofrece crear');

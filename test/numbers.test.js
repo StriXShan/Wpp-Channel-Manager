@@ -91,6 +91,34 @@ test('números por usuario y pausa de cuentas vencidas', async (t) => {
   const full = await req('POST', `/numbers/${numberOf('L1').id}/owner`, { body: { owner: String(luciaId) }, cookie: admin });
   assert.match(full.location, /ya tiene 2/);
 
+  // Los de toda la cuenta también tienen tope (cuentan en el del admin).
+  const admin1Id = db.prepare("SELECT id FROM users WHERE username = 'admin1'").get().id;
+  await req('POST', '/numbers', { body: { label: 'C1', owner: 'account' }, cookie: admin });
+  const overShared = await req('POST', '/numbers', { body: { label: 'C2', owner: 'account' }, cookie: admin });
+  assert.match(overShared.location, /hasta 2 números/, 'L1 + C1 ya son 2 de toda la cuenta');
+  assert.equal(numberOf('C2'), undefined);
+  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM numbers WHERE account_id = ? AND owner_id IS NULL').get(acc.id).n, 2);
+  const toShared = await req('POST', `/numbers/${numberOf('L2').id}/owner`, { body: { owner: 'account' }, cookie: admin });
+  assert.match(toShared.location, /cuentan en tu tope/);
+  assert.equal(numberOf('L2').owner_id, luciaId);
+  await req('POST', `/numbers/${numberOf('C1').id}/owner`, { body: { owner: String(admin1Id) }, cookie: admin });
+  assert.equal(numberOf('C1').owner_id, admin1Id, 'pasar uno de la cuenta al admin no cambia su tope');
+
+  // Solo el superadmin crea administradores: el admin del cliente arma contenidos.
+  const second = await req('POST', '/users', { body: { username: 'admin2', password: 'secreto123', role: 'admin' }, cookie: admin });
+  assert.match(second.location, /Solo el superadministrador/);
+  assert.equal(db.prepare("SELECT COUNT(*) AS n FROM users WHERE username = 'admin2'").get().n, 0);
+  const marioId = db.prepare("SELECT id FROM users WHERE username = 'mario'").get().id;
+  await req('POST', `/users/${marioId}/role`, { body: { role: 'admin' }, cookie: admin });
+  assert.equal(db.prepare('SELECT role FROM users WHERE id = ?').get(marioId).role, 'editor');
+  assert.doesNotMatch((await req('GET', '/users', { cookie: admin })).text, /Agregar administrador|Hacer administrador/);
+  // Si igual hubiera otro admin en la cuenta, no puede tocar al primero.
+  db.prepare("INSERT INTO users (username, name, password_hash, role, account_id, created_at) SELECT 'viejo', 'viejo', password_hash, 'admin', account_id, 0 FROM users WHERE id = ?").run(admin1Id);
+  const viejo = await login('viejo');
+  await req('POST', `/users/${admin1Id}/password`, { body: { password: 'otraclave99' }, cookie: viejo });
+  await req('POST', `/users/${admin1Id}/delete`, { cookie: viejo });
+  assert.ok(await login('admin1'), 'el primer admin sigue con su contraseña');
+
   // Bloquear la cuenta pausa sus números (sin desvincularlos); renovarla los reconecta.
   db.prepare("INSERT INTO numbers (label, account_id, created_at) VALUES ('Del jefe', 1, 0)").run();
   await req('POST', `/clients/${acc.id}/expiry`, { body: { action: 'block' }, cookie: boss });
