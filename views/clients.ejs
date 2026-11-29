@@ -90,6 +90,8 @@
               <% if (!c.own) { %>
                 <label>Usuarios para su equipo <input name="user_limit" type="number" min="0" max="100" value="<%= c.user_limit ?? '' %>" required></label>
                 <label>Números por usuario <input name="numbers_per_user" type="number" min="0" max="100" value="<%= c.numbers_per_user ?? 2 %>" required></label>
+              <% } else { %>
+                <label>Números por usuario de tu equipo (vos no tenés tope) <input name="numbers_per_user" type="number" min="0" max="100" value="<%= c.numbers_per_user ?? 2 %>" required></label>
               <% } %>
               <button>Guardar</button>
             </form>
