@@ -40,11 +40,11 @@ test('miniaturas: se crean al subir, también para las viejas, no cuentan en el 
   const original = fs.readFileSync(path.join(tmp, name));
   const thumb = thumbPath(tmp, name);
   assert.ok(fs.existsSync(thumb), 'la miniatura se crea al subir');
-  const meta = await sharp(thumb).metadata();
+  const meta = await sharp(fs.readFileSync(thumb)).metadata(); // desde buffer: en Windows un archivo abierto no se puede borrar
   assert.equal(meta.format, 'webp');
   assert.ok(meta.width <= 440 && meta.height <= 440, 'es chica');
   assert.ok(fs.statSync(thumb).size < original.length / 10, 'pesa mucho menos que la original');
-  assert.equal((await sharp(path.join(tmp, name)).metadata()).width, 1600, 'la original no se achica');
+  assert.equal((await sharp(fs.readFileSync(path.join(tmp, name))).metadata()).width, 1600, 'la original no se achica');
 
   // Se sirve a la misma cuenta y a nadie más.
   const got = await req('GET', `/thumbs/${name}`, { cookie: boss });
