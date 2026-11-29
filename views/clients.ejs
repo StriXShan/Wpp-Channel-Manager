@@ -1,32 +1,39 @@
 <%- include('partials/head', { title: 'Clientes' }) %>
 <div class="page-head"><h1>Clientes</h1><a href="/activity">Registro de actividad</a></div>
-<p class="muted">Cada cliente tiene su propio administrador, que crea las cuentas de su equipo. Cuando desactivás un cliente, nadie de esa cuenta puede entrar, sus publicaciones no salen y sus números quedan en pausa. Al activarlo vuelve todo como estaba, sin escanear el QR de nuevo.</p>
+<p class="muted summary-line">
+  <strong><%= billing.active %></strong> activo<%= billing.active === 1 ? '' : 's' %> ·
+  <strong><%= billing.expired %></strong> desactivado<%= billing.expired === 1 ? '' : 's' %><% if (billing.soon) { %> ·
+  <span class="warn-text"><%= billing.soon %> se desactiva<%= billing.soon === 1 ? '' : 'n' %> en los próximos 7 días</span><% } %>
+  · <a href="/help#clientes">¿Qué pasa al desactivar un cliente?</a>
+</p>
 
-<div class="stats">
-  <div class="card stat"><span class="muted small">Activos</span><strong><%= billing.active %></strong><span class="muted small"><%= billing.soon ? billing.soon + ' vence' + (billing.soon === 1 ? '' : 'n') + ' en 7 días' : 'clientes con acceso' %></span></div>
-  <div class="card stat"><span class="muted small">Desactivados</span><strong><%= billing.expired %></strong><span class="muted small">sin acceso</span></div>
-</div>
-
-<section class="card">
-  <h2>Nuevo cliente</h2>
-  <form method="post" action="/clients" class="grid-form" id="new-client">
-    <label>Nombre del cliente <input name="name" required placeholder="Ej.: Agencia Pérez"></label>
-    <label>Usuario del administrador <input name="username" required autocomplete="off"></label>
-    <label>Contraseña <input name="password" type="password" minlength="8" required autocomplete="new-password"></label>
-    <label>Notas (opcional) <input name="notes" placeholder="Contacto, lo que paga…"></label>
-    <label>Usuarios para su equipo <input name="user_limit" type="number" min="0" max="100" value="2" required></label>
-    <label>Números por usuario <input name="numbers_per_user" type="number" min="0" max="100" value="2" required></label>
-    <label>Espacio para imágenes (MB) <input name="storage_mb" type="number" min="1" max="100000" value="200" required></label>
-    <label>Se desactiva sola el (opcional) <input name="expires_at" type="date"></label>
-    <button class="primary">Crear cliente</button>
+<details class="card new-client">
+  <summary class="button primary">+ Nuevo cliente</summary>
+  <form method="post" action="/clients" class="stack" id="new-client">
+    <div class="grid-form">
+      <label>Nombre del cliente <input name="name" required placeholder="Ej.: Agencia Pérez"></label>
+      <label>Usuario del administrador <input name="username" required autocomplete="off"></label>
+      <label>Contraseña <input name="password" type="password" minlength="8" required autocomplete="new-password"></label>
+      <label>Notas (opcional) <input name="notes" placeholder="Contacto, lo que paga…"></label>
+    </div>
+    <details class="more">
+      <summary>Límites y fecha <span class="muted small">(si no tocás nada: 2 usuarios, 2 números por usuario, 200 MB, sin fecha)</span></summary>
+      <div class="grid-form">
+        <label>Usuarios para su equipo <input name="user_limit" type="number" min="0" max="100" value="2" required></label>
+        <label>Números por usuario <input name="numbers_per_user" type="number" min="0" max="100" value="2" required></label>
+        <label>Espacio para imágenes (MB) <input name="storage_mb" type="number" min="1" max="100000" value="200" required></label>
+        <label>Se desactiva sola el (opcional) <input name="expires_at" type="date"></label>
+      </div>
+      <p class="muted small">El administrador del cliente no cuenta en "Usuarios para su equipo".</p>
+    </details>
+    <div><button class="primary">Crear cliente</button></div>
   </form>
-  <p class="muted small">El administrador del cliente no cuenta en "Usuarios para su equipo". Si no ponés fecha, la cuenta queda activa hasta que la desactives vos.</p>
-</section>
+</details>
 
 <section class="card">
   <h2>Cuentas <span class="muted">(<%= clients.length %>)</span></h2>
-  <table class="table">
-    <thead><tr><th>Cliente</th><th>Estado</th><th>Uso</th><th></th></tr></thead>
+  <table class="table clients-table">
+    <thead><tr><th>Cliente</th><th>Estado</th><th>Usuarios</th><th>Números</th><th>Programadas</th><th>Imágenes</th><th></th></tr></thead>
     <tbody>
     <% clients.forEach(c => { %>
       <tr>
@@ -35,86 +42,108 @@
           <div class="muted small">Admin: <%= c.admins || 'sin administrador' %></div>
           <% if (c.notes) { %><div class="muted small"><%= c.notes %></div><% } %>
         </td>
-        <td>
+        <td data-label="Estado">
           <% if (c.expired) { %>
             <span class="badge state-unlinked">Desactivada</span>
-            <div class="muted small">desde el <%= fmtDay(c.expires_at) %></div>
           <% } else if (c.expires_at === null) { %>
             <span class="badge state-open">Activa</span>
           <% } else { %>
             <span class="badge <%= c.daysLeft <= 7 ? 'state-warn' : 'state-open' %>">Activa</span>
-            <div class="muted small">se desactiva <%= c.daysLeft === 0 ? 'hoy a la noche' : c.daysLeft === 1 ? 'mañana' : 'el ' + fmtDay(c.expires_at) %></div>
+            <div class="muted small">hasta <%= c.daysLeft === 0 ? 'hoy' : c.daysLeft === 1 ? 'mañana' : 'el ' + fmtDay(c.expires_at) %></div>
           <% } %>
         </td>
-        <td class="small">
+        <td data-label="Usuarios">
           <% if (c.own || c.user_limit === null) { %>
-            <%= c.user_count %> usuario<%= c.user_count === 1 ? '' : 's' %> ·
+            <%= c.user_count %>
           <% } else { %>
-            Admin + <strong class="<%= c.seats_used > c.user_limit ? 'error-text' : '' %>"><%= c.seats_used %> de <%= c.user_limit %></strong> usuarios ·
+            <span class="<%= c.seats_used > c.user_limit ? 'error-text' : '' %>"><%= c.seats_used %> de <%= c.user_limit %></span>
+            <div class="muted small">+ admin</div>
           <% } %>
-          <%= c.number_count %> número<%= c.number_count === 1 ? '' : 's' %><% if (!c.own) { %> (hasta <%= c.numbers_per_user ?? 2 %> por usuario)<% } else { %> (vos sin límite, el resto de tu equipo hasta <%= c.numbers_per_user ?? 2 %>)<% } %> ·
-          <%= c.pending %> programada<%= c.pending === 1 ? '' : 's' %> ·
-          <span class="<%= c.storage.full ? 'error-text' : '' %>">imágenes: <%= c.storage.usedMb %> MB<%= c.storage.limitMb === null ? ' (sin límite)' : ' de ' + c.storage.limitMb + ' MB' %></span>
         </td>
-        <td class="actions client-actions">
-          <% if (!c.own) { %>
-            <% if (c.expired) { %>
-              <form method="post" action="/clients/<%= c.id %>/expiry"><input type="hidden" name="action" value="activate"><button class="primary">Activar</button></form>
-            <% } else { %>
-              <form method="post" action="/clients/<%= c.id %>/expiry" onsubmit="return confirm('¿Desactivar a este cliente? Nadie de la cuenta va a poder entrar, no se publica nada y sus números quedan en pausa hasta que lo actives.')"><input type="hidden" name="action" value="block"><button class="danger">Desactivar</button></form>
-            <% } %>
-            <div class="row">
-              <span class="small">Usuarios: <strong><%= c.user_limit === null ? 'sin límite' : c.user_limit %></strong></span>
-              <form method="post" action="/clients/<%= c.id %>/users"><input type="hidden" name="step" value="-1"><button title="Un usuario menos" <%= c.user_limit === 0 ? 'disabled' : '' %>>−1</button></form>
-              <form method="post" action="/clients/<%= c.id %>/users"><input type="hidden" name="step" value="1"><button title="Un usuario más">+1 usuario</button></form>
-            </div>
-            <details>
-              <summary>Desactivar sola en una fecha</summary>
-              <div class="row">
-                <% [30, 90, 365].forEach(d => { %>
-                  <form method="post" action="/clients/<%= c.id %>/expiry"><input type="hidden" name="add_days" value="<%= d %>"><button>+<%= d === 365 ? '1 año' : d + ' días' %></button></form>
-                <% }) %>
-              </div>
-              <form method="post" action="/clients/<%= c.id %>/expiry" class="row">
-                <input type="date" name="expires_at" value="<%= c.expiresInput %>" required>
-                <button>Poner fecha</button>
-              </form>
-              <% if (c.expires_at !== null && !c.expired) { %>
-                <form method="post" action="/clients/<%= c.id %>/expiry"><input type="hidden" name="action" value="never"><button class="link">Sacar la fecha</button></form>
-              <% } %>
-            </details>
-          <% } %>
-          <details>
-            <summary>Editar datos</summary>
-            <form method="post" action="/clients/<%= c.id %>/rename" class="stack">
-              <label>Nombre <input name="name" value="<%= c.name %>" required></label>
-              <label>Notas <input name="notes" value="<%= c.notes %>"></label>
-              <% if (!c.own) { %>
-                <label>Usuarios para su equipo <input name="user_limit" type="number" min="0" max="100" value="<%= c.user_limit ?? '' %>" required></label>
-                <label>Números por usuario <input name="numbers_per_user" type="number" min="0" max="100" value="<%= c.numbers_per_user ?? 2 %>" required></label>
-                <label>Espacio para imágenes (MB) <input name="storage_mb" type="number" min="1" max="100000" value="<%= c.storage_mb ?? 200 %>" required></label>
+        <td data-label="Números">
+          <%= c.number_count %>
+          <div class="muted small"><%= c.own ? 'vos sin tope' : 'hasta ' + (c.numbers_per_user ?? 2) + ' c/u' %></div>
+        </td>
+        <td data-label="Programadas"><%= c.pending %></td>
+        <td data-label="Imágenes">
+          <span class="<%= c.storage.full ? 'error-text' : '' %>"><%= c.storage.usedMb %><%= c.storage.limitMb === null ? ' MB' : ' de ' + c.storage.limitMb + ' MB' %></span>
+          <% if (c.storage.limitMb === null) { %><div class="muted small">sin tope</div><% } %>
+        </td>
+        <td class="manage-cell">
+          <button type="button" class="manage-toggle" aria-expanded="false" aria-controls="manage-<%= c.id %>" onclick="toggleManage(this)">Gestionar</button>
+        </td>
+      </tr>
+      <tr class="manage-row" id="manage-<%= c.id %>" hidden>
+        <td colspan="7">
+          <div class="manage-panel">
+            <% if (!c.own) { %>
+            <div class="manage-box">
+              <h3>Acceso</h3>
+              <% if (c.expired) { %>
+                <p class="muted small">Desactivada desde el <%= fmtDay(c.expires_at) %>. Nadie de la cuenta entra y no se publica nada.</p>
+                <form method="post" action="/clients/<%= c.id %>/expiry"><input type="hidden" name="action" value="activate"><button class="primary">Activar</button></form>
               <% } else { %>
-                <label>Números por usuario de tu equipo (vos no tenés tope) <input name="numbers_per_user" type="number" min="0" max="100" value="<%= c.numbers_per_user ?? 2 %>" required></label>
+                <p class="muted small"><%= c.expires_at === null ? 'Activa sin fecha de corte.' : 'Se desactiva sola el ' + fmtDay(c.expires_at) + '.' %></p>
+                <form method="post" action="/clients/<%= c.id %>/expiry" onsubmit="return confirm('¿Desactivar a este cliente? Nadie de la cuenta va a poder entrar, no se publica nada y sus números quedan en pausa hasta que lo actives.')"><input type="hidden" name="action" value="block"><button class="danger">Desactivar ahora</button></form>
               <% } %>
-              <button>Guardar</button>
-            </form>
-          </details>
-          <% if (!c.own) { %>
-            <details>
-              <summary class="danger">Borrar cliente</summary>
-              <form method="post" action="/clients/<%= c.id %>/delete" class="stack">
-                <span class="muted small">Se borran sus usuarios, números, canales, publicaciones e imágenes. No se puede deshacer. Escribí <strong><%= c.name %></strong> para confirmar.</span>
-                <input name="confirm" required autocomplete="off">
-                <button class="danger">Borrar para siempre</button>
+              <details>
+                <summary>Poner fecha de corte</summary>
+                <div class="row">
+                  <% [30, 90, 365].forEach(d => { %>
+                    <form method="post" action="/clients/<%= c.id %>/expiry"><input type="hidden" name="add_days" value="<%= d %>"><button>+<%= d === 365 ? '1 año' : d + ' días' %></button></form>
+                  <% }) %>
+                </div>
+                <form method="post" action="/clients/<%= c.id %>/expiry" class="row">
+                  <input type="date" name="expires_at" value="<%= c.expiresInput %>" required>
+                  <button>Poner fecha</button>
+                </form>
+                <% if (c.expires_at !== null && !c.expired) { %>
+                  <form method="post" action="/clients/<%= c.id %>/expiry"><input type="hidden" name="action" value="never"><button class="link">Sacar la fecha</button></form>
+                <% } %>
+              </details>
+              <details>
+                <summary class="danger-text">Borrar cliente</summary>
+                <form method="post" action="/clients/<%= c.id %>/delete" class="stack">
+                  <span class="muted small">Se borran sus usuarios, números, canales, publicaciones e imágenes. No se puede deshacer. Escribí <strong><%= c.name %></strong> para confirmar.</span>
+                  <input name="confirm" required autocomplete="off">
+                  <button class="danger">Borrar para siempre</button>
+                </form>
+              </details>
+            </div>
+            <% } %>
+            <div class="manage-box">
+              <h3>Datos y límites</h3>
+              <form method="post" action="/clients/<%= c.id %>/rename" class="stack">
+                <label>Nombre <input name="name" value="<%= c.name %>" required></label>
+                <label>Notas <input name="notes" value="<%= c.notes %>"></label>
+                <% if (!c.own) { %>
+                  <div class="grid-3">
+                    <label>Usuarios <input name="user_limit" type="number" min="0" max="100" value="<%= c.user_limit ?? '' %>" required></label>
+                    <label>Números c/u <input name="numbers_per_user" type="number" min="0" max="100" value="<%= c.numbers_per_user ?? 2 %>" required></label>
+                    <label>Espacio MB <input name="storage_mb" type="number" min="1" max="100000" value="<%= c.storage_mb ?? 200 %>" required></label>
+                  </div>
+                <% } else { %>
+                  <label>Números por usuario de tu equipo (vos no tenés tope) <input name="numbers_per_user" type="number" min="0" max="100" value="<%= c.numbers_per_user ?? 2 %>" required></label>
+                <% } %>
+                <div><button>Guardar</button></div>
               </form>
-            </details>
-          <% } %>
+            </div>
+          </div>
         </td>
       </tr>
     <% }) %>
     </tbody>
   </table>
 </section>
+<script>
+  function toggleManage(btn) {
+    var row = document.getElementById(btn.getAttribute('aria-controls'));
+    var open = row.hidden;
+    row.hidden = !open;
+    btn.setAttribute('aria-expanded', open ? 'true' : 'false');
+    btn.textContent = open ? 'Cerrar' : 'Gestionar';
+  }
+</script>
 
 <section class="card">
   <h2>Tu contacto</h2>

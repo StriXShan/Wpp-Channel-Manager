@@ -203,3 +203,46 @@ button.danger:not(.link) { background: var(--danger); border-color: var(--danger
 .meter::-moz-progress-bar { background: var(--accent); border-radius: 99px; }
 .notice.error .meter::-webkit-progress-value { background: var(--danger); }
 .notice.error .meter::-moz-progress-bar { background: var(--danger); }
+
+/* Clientes: tabla compacta con panel "Gestionar" */
+.summary-line { margin: -4px 0 16px; }
+.warn-text { color: #b07800; font-weight: 600; }
+:root[data-theme="dark"] .warn-text { color: #e0b44a; }
+.danger-text { color: var(--danger); }
+details.new-client { padding: 0; border: 0; background: none; }
+details.new-client > summary { list-style: none; display: inline-block; }
+details.new-client > summary::-webkit-details-marker { display: none; }
+details.new-client[open] { background: var(--card); border: 1px solid var(--line); padding: 20px; }
+details.new-client[open] > summary { margin-bottom: 14px; }
+details.more > summary { margin-bottom: 10px; }
+.clients-table td { vertical-align: middle; }
+.clients-table td.manage-cell { text-align: right; white-space: nowrap; }
+.manage-toggle[aria-expanded="true"] { border-color: var(--accent); color: var(--accent); }
+.clients-table tr:has(+ .manage-row:not([hidden])) td { border-bottom-color: transparent; }
+.manage-row > td { padding: 0 0 14px; }
+.manage-panel { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 12px; background: var(--bg); border-radius: 10px; padding: 14px; }
+.manage-box { display: flex; flex-direction: column; gap: 10px; align-items: flex-start; }
+.manage-box h3 { margin: 0; }
+.manage-box p { margin: 0; }
+.manage-box form.stack, .manage-box details { width: 100%; }
+.manage-box input { background: var(--card); }
+.manage-box .row input[type="date"] { flex: 0 1 auto; min-width: 150px; }
+.grid-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+@media (max-width: 760px) {
+  .clients-table td[data-label] { display: flex; gap: 8px; align-items: baseline; }
+  .clients-table td[data-label]::before { content: attr(data-label) ":"; color: var(--muted); font-size: .85rem; min-width: 90px; }
+  .clients-table td[data-label] .small { display: inline; }
+  .clients-table td.manage-cell { text-align: left; padding-top: 8px; }
+  .clients-table tr.manage-row { padding: 0; }
+  .grid-3 { grid-template-columns: 1fr; }
+}
+
+/* Números: formulario en una línea y opciones plegadas */
+.add-number select { width: auto; flex: 0 0 auto; }
+details.hint { margin-top: 8px; }
+details.hint p { margin: 4px 0 0; }
+.inline-details { position: relative; }
+.inline-details[open] { flex-basis: 100%; }
+.inline-details form { margin-top: 6px; }
+.inline-details select { width: auto; }
+.clients-table tr.manage-row[hidden] { display: none; }
