@@ -25,7 +25,11 @@
 <section class="card">
   <h2>Sumar usuarios o reactivar la cuenta</h2>
   <% if (contact) { %>
-    <p>Escribile a quien administra tu acceso: <strong><%= contact %></strong></p>
+    <% if (contact.url) { %>
+      <p>Escribile por Telegram a quien administra tu acceso: <a href="<%= contact.url %>" target="_blank" rel="noopener"><strong><%= contact.text %></strong></a></p>
+    <% } else { %>
+      <p>Escribile a quien administra tu acceso: <strong><%= contact.text %></strong></p>
+    <% } %>
   <% } else { %>
     <p class="muted">Hablá con quien te dio el acceso al panel.</p>
   <% } %>

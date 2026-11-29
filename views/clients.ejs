@@ -147,9 +147,9 @@
 
 <section class="card">
   <h2>Tu contacto</h2>
-  <p class="muted small">Tus clientes lo ven en "Mi plan" para pedirte que reactives la cuenta o sumes usuarios.</p>
+  <p class="muted small">Tu usuario de Telegram. Tus clientes lo ven en "Mi plan" como link para escribirte y pedirte que reactives la cuenta o sumes usuarios.</p>
   <form method="post" action="/clients/contact" class="row">
-    <input name="contact" value="<%= contact %>" maxlength="300" placeholder="Ej.: WhatsApp +54 9 11 1234-5678">
+    <input name="contact" value="<%= contact ? (contact.handle ? '@' + contact.handle : contact.text) : '' %>" maxlength="60" placeholder="Ej.: @tuusuario">
     <button>Guardar</button>
   </form>
 </section>

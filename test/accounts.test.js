@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
-import { openDb } from '../src/db.js';
+import { openDb, getSetting } from '../src/db.js';
 import { createApp } from '../src/app.js';
 import { Scheduler } from '../src/scheduler.js';
 
@@ -146,11 +146,13 @@ test('clientes con vencimiento y datos separados', async (t) => {
   assert.match((await req('GET', '/clients', { cookie: boss })).text, /3 de 1/);
   // Mi plan: el admin del cliente ve su estado, sus límites y tu contacto; contenidos no.
   await req('POST', '/clients/contact', { body: { contact: 'WhatsApp +54 9 11 5555-0000' }, cookie: boss });
+  assert.equal(getSetting(db, 'contact'), '', 'un teléfono no es un usuario de Telegram');
+  await req('POST', '/clients/contact', { body: { contact: 'https://t.me/ventas_wcm' }, cookie: boss });
   await req('POST', `/clients/${client.id}/rename`, { body: { name: 'Agencia Pérez', notes: '', user_limit: '4', numbers_per_user: '3' }, cookie: boss });
   const plan = (await req('GET', '/plan', { cookie: perez })).text;
   assert.match(plan, /3 de 4/);
   assert.match(plan, /Hasta 3 por usuario/);
-  assert.match(plan, /5555-0000/);
+  assert.match(plan, /href="https:\/\/t\.me\/ventas_wcm"[^>]*><strong>@ventas_wcm</);
   assert.doesNotMatch(plan, /Cuenta principal|jefe/, 'no ve nada de otras cuentas');
   assert.equal((await req('GET', '/plan', { cookie: lucia })).res.status, 403);
   // La cuenta principal no tiene límite.
