@@ -1115,6 +1115,11 @@ export function createApp({ db, wa, config }) {
       const perUser = req.body.numbers_per_user === undefined ? client.numbers_per_user : readLimit(req.body.numbers_per_user);
       if (Number.isNaN(limit) || Number.isNaN(perUser)) return back(res, '/clients', 'Los límites tienen que ser números de 0 a 100.', true);
       db.prepare('UPDATE accounts SET user_limit = ?, numbers_per_user = ? WHERE id = ?').run(limit, perUser, client.id);
+    } else if (req.body.numbers_per_user !== undefined) {
+      // En tu cuenta principal solo se ajusta el tope de números de tu equipo (vos no tenés).
+      const perUser = readLimit(req.body.numbers_per_user);
+      if (Number.isNaN(perUser)) return back(res, '/clients', 'Los límites tienen que ser números de 0 a 100.', true);
+      db.prepare('UPDATE accounts SET numbers_per_user = ? WHERE id = ?').run(perUser, client.id);
     }
     back(res, '/clients', 'Datos del cliente guardados.');
   });

@@ -126,6 +126,13 @@ test('números por usuario y pausa de cuentas vencidas', async (t) => {
   const ana = await login('ana');
   for (const l of ['A1', 'A2', 'A3']) await req('POST', '/numbers', { body: { label: l }, cookie: ana });
   assert.equal(numberOf('A3'), undefined, 'contenidos de la cuenta principal también tiene tope');
+  // Los límites se cambian a mano: subir el de la cuenta principal deja cargar el tercero.
+  await req('POST', '/clients/1/rename', { body: { name: 'Cuenta principal', notes: '', numbers_per_user: '3' }, cookie: boss });
+  await req('POST', '/numbers', { body: { label: 'A3' }, cookie: ana });
+  assert.ok(numberOf('A3'));
+  await req('POST', `/clients/${acc.id}/rename`, { body: { name: 'Cliente', notes: '', user_limit: '5', numbers_per_user: '4' }, cookie: boss });
+  assert.deepEqual({ ...db.prepare('SELECT user_limit, numbers_per_user FROM accounts WHERE id = ?').get(acc.id) }, { user_limit: 5, numbers_per_user: 4 });
+  await req('POST', `/clients/${acc.id}/rename`, { body: { name: 'Cliente', notes: '', user_limit: '3', numbers_per_user: '2' }, cookie: boss });
   // Un cliente sin número fijado (de una versión anterior) queda en 2, no sin límite.
   db.prepare('UPDATE accounts SET numbers_per_user = NULL WHERE id = ?').run(acc.id);
   const marioNums = ['M1', 'M2', 'M3'];
