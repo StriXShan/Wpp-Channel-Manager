@@ -249,7 +249,6 @@ export function createApp({ db, wa, config }) {
     error: null,
     newCodes: null,
     codesLeft: backupCodesLeft(db, req.user.id),
-    alertContact: db.prepare('SELECT alert_contact FROM users WHERE id = ?').get(req.user.id)?.alert_contact || '',
     sessions: db.prepare('SELECT COUNT(*) AS n FROM sessions WHERE user_id = ? AND expires_at > ?').get(req.user.id, Date.now()).n,
     logins: db
       .prepare("SELECT at, ip, action, detail FROM audit WHERE user_id = ? AND action IN ('login', 'login_fallido') ORDER BY id DESC LIMIT 8")
@@ -327,14 +326,6 @@ export function createApp({ db, wa, config }) {
   app.post('/alerts/read', requireLogin, (req, res) => {
     db.prepare('UPDATE alerts SET read_at = ? WHERE user_id = ? AND read_at IS NULL').run(Date.now(), req.user.id);
     back(res, '/alerts', 'Avisos marcados como leídos.');
-  });
-
-  app.post('/account/alert-contact', requireLogin, (req, res) => {
-    const contact = String(req.body.alert_contact || '').trim().slice(0, 120);
-    const ok = !contact || /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(contact) || /^\+?[\d\s-]{8,20}$/.test(contact);
-    if (!ok) return back(res, '/account', 'Escribí un mail o un número de WhatsApp con código de país.', true);
-    db.prepare('UPDATE users SET alert_contact = ? WHERE id = ?').run(contact || null, req.user.id);
-    back(res, '/account', 'Contacto para avisos guardado.');
   });
 
   app.post('/account/password', requireLogin, (req, res) => {

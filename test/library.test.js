@@ -98,8 +98,4 @@ test('avisos en el panel: se ven arriba, se listan y se marcan leídos', async (
   assert.match((await req('GET', '/alerts', { cookie: admin })).text, /Falló una publicación de ana/);
   await req('POST', '/alerts/read', { cookie: admin });
   assert.doesNotMatch((await req('GET', '/posts', { cookie: admin })).text, /Tenés 1 aviso/);
-  const bad = await req('POST', '/account/alert-contact', { body: { alert_contact: 'cualquier cosa' }, cookie: admin });
-  assert.match(decodeURIComponent(bad.res.headers.get('location')), /mail o un número/);
-  await req('POST', '/account/alert-contact', { body: { alert_contact: 'jefe@mail.com' }, cookie: admin });
-  assert.equal(db.prepare('SELECT alert_contact FROM users WHERE id = ?').get(jefe).alert_contact, 'jefe@mail.com');
 });

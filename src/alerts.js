@@ -7,9 +7,9 @@
  *   le vendió la cuenta.
  * - Si falla la de un superadmin, se le avisa a él mismo.
  *
- * El aviso siempre queda en el panel (tabla `alerts`). Además se puede mandar
- * por fuera (mail o WhatsApp) con `externalSend`, que todavía no está
- * configurado: por ahora solo queda registrado como pendiente.
+ * El aviso queda en el panel (tabla `alerts`): Thiago eligió que no salga por
+ * fuera. `externalSend` queda como punto de extensión por si más adelante se
+ * quiere mandar por mail o WhatsApp (usa `users.alert_contact`).
  */
 
 export function alertRecipients(db, post) {
