@@ -195,6 +195,12 @@ test('clientes con vencimiento y datos separados', async (t) => {
   assert.ok(renewed > Date.now() + 29 * 86400000 && renewed < Date.now() + 32 * 86400000);
   assert.ok((await login('lucia')).cookie);
 
+  // Un vencimiento de otro año muestra el año, para no confundir 12 meses con 1.
+  await req('POST', `/clients/${client.id}/expiry`, { body: { add_days: '365' }, cookie: boss });
+  const nextYear = String(new Date(db.prepare('SELECT expires_at FROM accounts WHERE id = ?').get(client.id).expires_at).getFullYear());
+  const listing = await req('GET', '/clients', { cookie: boss });
+  assert.ok(listing.text.includes(`de ${nextYear}`));
+
   // Borrar un cliente exige escribir su nombre y se lleva todo lo suyo.
   await req('POST', `/clients/${client.id}/delete`, { body: { confirm: 'otro' }, cookie: boss });
   assert.ok(db.prepare('SELECT 1 FROM accounts WHERE id = ?').get(client.id));
