@@ -1,0 +1,52 @@
+<%- include('partials/head', { title: 'Biblioteca' }) %>
+<div class="page-head">
+  <h1>Biblioteca</h1>
+  <a class="muted small" href="/help#biblioteca">¿Cómo se usa?</a>
+</div>
+<p class="muted">Las imágenes de tu equipo, guardadas en el panel para usarlas cuando quieras. Todo lo que se sube al armar una publicación también queda acá.</p>
+
+<form class="card stack" method="post" action="/library" enctype="multipart/form-data">
+  <label>Subir imágenes (JPG, PNG o WEBP, hasta 10 MB cada una, hasta 20 a la vez)
+    <input type="file" name="images" accept="image/jpeg,image/png,image/webp" multiple required>
+  </label>
+  <label>Nombre (opcional, si subís una sola)
+    <input name="title" maxlength="80" placeholder="Ej.: Promo navidad, logo, fondo verde">
+  </label>
+  <div class="row"><button class="primary">Guardar en la biblioteca</button></div>
+</form>
+
+<form class="filters" method="get" action="/library">
+  <input name="q" value="<%= q %>" placeholder="Buscar por nombre">
+  <button>Buscar</button>
+</form>
+
+<% if (!images.length) { %>
+  <p class="muted"><%= q ? 'No hay imágenes con ese nombre.' : 'Todavía no hay imágenes. Subí las primeras arriba.' %></p>
+<% } %>
+
+<div class="media-grid">
+  <% images.forEach(img => { %>
+  <div class="media-item">
+    <a href="/uploads/<%= img.name %>" target="_blank" rel="noopener"><img src="/uploads/<%= img.name %>" alt="<%= img.title %>" loading="lazy"></a>
+    <div class="media-info">
+      <% if (canManage(img)) { %>
+        <form method="post" action="/library/<%= img.name %>/rename" class="media-title">
+          <input name="title" value="<%= img.title %>" maxlength="80" placeholder="Sin nombre" aria-label="Nombre">
+          <button class="link small">Guardar</button>
+        </form>
+      <% } else { %>
+        <div class="media-title"><b><%= img.title || 'Sin nombre' %></b></div>
+      <% } %>
+      <div class="muted small"><%= fmtDay(img.created_at) %><%= img.uploader ? ' · ' + img.uploader : '' %><%= img.uses ? ' · usada en ' + img.uses + (img.uses === 1 ? ' publicación' : ' publicaciones') : '' %></div>
+      <div class="row small">
+        <a href="/posts/new?image=<%= img.name %>">Usar en una publicación</a>
+        <a href="/uploads/<%= img.name %>" download>Descargar</a>
+        <% if (canManage(img)) { %>
+          <form method="post" action="/library/<%= img.name %>/delete" onsubmit="return confirm('¿Borrar esta imagen de la biblioteca?')"><button class="link danger">Borrar</button></form>
+        <% } %>
+      </div>
+    </div>
+  </div>
+  <% }) %>
+</div>
+<%- include('partials/foot') %>

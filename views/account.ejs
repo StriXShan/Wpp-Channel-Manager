@@ -1,0 +1,72 @@
+<%- include('partials/head', { title: 'Mi cuenta' }) %>
+<div class="page-head"><h1>Mi cuenta</h1></div>
+<% if (error) { %><div class="notice error"><%= error %></div><% } %>
+
+<section class="card">
+  <h2>Verificación en dos pasos</h2>
+  <% if (has2fa) { %>
+    <p><span class="badge state-open">Activada</span> Para entrar se pide la contraseña y un código de tu celular.</p>
+    <% if (newCodes) { %>
+      <div class="notice warn">
+        <strong>Guardá estos códigos de respaldo ahora</strong> (anotados en papel o en un gestor de contraseñas). Sirven para entrar si perdés el celular. Cada uno funciona una sola vez y no se vuelven a mostrar.
+        <ul class="codes"><% newCodes.forEach(c => { %><li><code><%= c %></code></li><% }) %></ul>
+      </div>
+    <% } else { %>
+      <p class="muted small">Códigos de respaldo sin usar: <strong><%= codesLeft %></strong>.<% if (codesLeft < 3) { %> Generá nuevos para no quedarte sin forma de entrar si perdés el celular.<% } %></p>
+    <% } %>
+    <form method="post" action="/account/backup-codes" class="row">
+      <input name="code" inputmode="numeric" autocomplete="one-time-code" placeholder="Código actual de la app" required>
+      <button>Generar códigos de respaldo nuevos</button>
+    </form>
+    <form method="post" action="/account/2fa/disable" class="row">
+      <input name="code" inputmode="numeric" autocomplete="one-time-code" placeholder="Código actual para desactivarla" required>
+      <button>Desactivar</button>
+    </form>
+  <% } else { %>
+    <p class="muted">Aunque alguien consiga tu contraseña, no va a poder entrar sin el código de tu celular. Muy recomendado para administradores.</p>
+    <div class="link-card">
+      <img class="totp-qr" src="<%= setup.qr %>" alt="Código QR para la app de verificación">
+      <div class="stack">
+        <ol>
+          <li>Instalá una app de verificación (Google Authenticator, Authy, 1Password).</li>
+          <li>Escaneá este código con la app. Si no podés, cargá a mano la clave: <code><%= setup.secret %></code></li>
+          <li>Escribí el código de 6 números que muestra la app.</li>
+        </ol>
+        <form method="post" action="/account/2fa/enable" class="row">
+          <input type="hidden" name="secret" value="<%= setup.secret %>">
+          <input name="code" inputmode="numeric" autocomplete="one-time-code" placeholder="Código de 6 números" required>
+          <button class="primary">Activar</button>
+        </form>
+      </div>
+    </div>
+  <% } %>
+</section>
+
+<section class="card">
+  <h2>Sesiones y últimos ingresos</h2>
+  <p>Tenés <strong><%= sessions %></strong> sesión<%= sessions === 1 ? '' : 'es' %> abierta<%= sessions === 1 ? '' : 's' %> (contando esta).</p>
+  <form method="post" action="/account/sessions/close" onsubmit="return confirm('¿Cerrar tu sesión en todos los otros dispositivos?')">
+    <button>Cerrar sesión en todos los otros dispositivos</button>
+  </form>
+  <% if (logins.length) { %>
+  <table class="table">
+    <thead><tr><th>Cuándo</th><th>Desde (IP)</th><th>Resultado</th></tr></thead>
+    <tbody>
+    <% logins.forEach(l => { %>
+      <tr><td><%= fmtDate(l.at) %></td><td><code><%= l.ip || '—' %></code></td><td class="<%= l.action === 'login' ? '' : 'error-text' %>"><%= l.action === 'login' ? 'Entró' : 'Falló' %><% if (l.detail) { %> <span class="muted small">· <%= l.detail %></span><% } %></td></tr>
+    <% }) %>
+    </tbody>
+  </table>
+  <p class="muted small">Si ves un ingreso que no reconocés, cambiá la contraseña y cerrá las otras sesiones.</p>
+  <% } %>
+</section>
+
+<section class="card">
+  <h2>Cambiar contraseña</h2>
+  <form method="post" action="/account/password" class="grid-form">
+    <label>Contraseña actual <input name="current_password" type="password" autocomplete="current-password" required></label>
+    <label>Nueva contraseña <input name="new_password" type="password" minlength="8" autocomplete="new-password" required></label>
+    <button>Guardar</button>
+  </form>
+</section>
+<%- include('partials/foot') %>
