@@ -64,11 +64,11 @@ Para vender el panel a otras personas, cada cliente es una **cuenta** separada:
 
 - Quien instala el sistema (el que crea el primer usuario) es el **superadministrador**. En *Clientes* crea cada cliente con su administrador y lo **activa o desactiva** con un botón. Opcionalmente, una fecha en la que se desactiva sola. El precio y el cobro se arreglan por fuera del panel.
 - El administrador de cada cliente crea las cuentas de su equipo en *Usuarios*, hasta la cantidad que le diste (2 por defecto, sin contarlo a él). "+1 usuario" le suma uno.
-- **Números por usuario:** cada persona vincula hasta 2 números a su nombre (se cambia por cliente) y ve solo los suyos. El administrador ve los de todo su equipo y puede cargar números "para toda la cuenta", que usa todo el equipo; esos cuentan en el límite del administrador, sumados a los que tenga a su nombre (con límite 2, entre los suyos y los de toda la cuenta tiene hasta 2).
+- **Números por usuario:** el único sin límite es el superadministrador. Todos los demás (clientes y también el resto de los usuarios de la cuenta principal) tienen tope. Cada persona vincula hasta 2 números a su nombre (se cambia por cliente) y ve solo los suyos. El administrador ve los de todo su equipo y puede cargar números "para toda la cuenta", que usa todo el equipo; esos cuentan en el límite del administrador, sumados a los que tenga a su nombre (con límite 2, entre los suyos y los de toda la cuenta tiene hasta 2).
 - Cada cliente ve solo lo suyo (números, canales, publicaciones, biblioteca, imágenes) y lo de los que dependen de él; nunca lo de otros clientes.
 - Cliente desactivado: nadie de la cuenta entra, sus publicaciones programadas no salen (quedan como fallidas con el motivo) y sus números quedan **en pausa**: se desconectan de WhatsApp pero siguen vinculados. Al activarlo se reconectan solos, sin escanear el QR.
 - En *Mi plan* el admin del cliente ve su estado, sus límites y el contacto que cargás en *Clientes*.
-- Al actualizar una instalación con datos, todo lo existente pasa a la *Cuenta principal*, que nunca se desactiva ni tiene límites, y el primer administrador queda como superadministrador.
+- Al actualizar una instalación con datos, todo lo existente pasa a la *Cuenta principal*, que nunca se desactiva ni tiene límite de usuarios (los números sí: solo el superadministrador no tiene tope), y el primer administrador queda como superadministrador.
 
 ## Si te roban el usuario
 

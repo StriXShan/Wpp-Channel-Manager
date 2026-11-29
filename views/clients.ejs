@@ -51,7 +51,7 @@
           <% } else { %>
             Admin + <strong class="<%= c.seats_used > c.user_limit ? 'error-text' : '' %>"><%= c.seats_used %> de <%= c.user_limit %></strong> usuarios ·
           <% } %>
-          <%= c.number_count %> número<%= c.number_count === 1 ? '' : 's' %><% if (!c.own && c.numbers_per_user !== null) { %> (hasta <%= c.numbers_per_user %> por usuario)<% } %> ·
+          <%= c.number_count %> número<%= c.number_count === 1 ? '' : 's' %><% if (!c.own) { %> (hasta <%= c.numbers_per_user ?? 2 %> por usuario)<% } else { %> (vos sin límite, el resto de tu equipo hasta <%= c.numbers_per_user ?? 2 %>)<% } %> ·
           <%= c.pending %> programada<%= c.pending === 1 ? '' : 's' %>
         </td>
         <td class="actions client-actions">
