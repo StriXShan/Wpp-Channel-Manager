@@ -665,7 +665,13 @@ export function createApp({ db, wa, config }) {
   // y puede dejarlos "de toda la cuenta" para que los use todo el equipo.
 
   const numberLimit = (accountId) => db.prepare('SELECT numbers_per_user FROM accounts WHERE id = ?').get(accountId)?.numbers_per_user ?? null;
-  const ownedCount = (userId) => db.prepare('SELECT COUNT(*) AS n FROM numbers WHERE owner_id = ?').get(userId).n;
+  // Los números "de toda la cuenta" los carga un admin, así que cuentan en su tope.
+  const ownedCount = (userId) => {
+    const u = db.prepare('SELECT role, account_id FROM users WHERE id = ?').get(userId);
+    const own = db.prepare('SELECT COUNT(*) AS n FROM numbers WHERE owner_id = ?').get(userId).n;
+    const shared = u?.role === 'admin' ? db.prepare('SELECT COUNT(*) AS n FROM numbers WHERE account_id = ? AND owner_id IS NULL').get(u.account_id).n : 0;
+    return own + shared;
+  };
   const limitMsg = (limit, who = 'Cada usuario') =>
     `${who} puede tener hasta ${limit} número${limit === 1 ? '' : 's'} a su nombre. Para sumar más, pedilo a quien te dio el acceso.`;
 
@@ -693,7 +699,7 @@ export function createApp({ db, wa, config }) {
       numbers,
       limit,
       mine,
-      canAdd: limit === null || mine < limit || admin,
+      canAdd: limit === null || mine < limit,
       members: admin ? db.prepare('SELECT id, username FROM users WHERE account_id = ? ORDER BY username').all(req.user.account_id) : [],
       expired,
     });
@@ -706,8 +712,8 @@ export function createApp({ db, wa, config }) {
     // El admin puede cargarlo para toda la cuenta (sin dueño) o a su nombre;
     // el resto, siempre a su nombre.
     const owner = req.user.role === 'admin' && req.body.owner !== 'me' ? null : req.user.id;
-    if (owner !== null && limit !== null && ownedCount(owner) >= limit) {
-      return back(res, '/numbers', limitMsg(limit, 'Cada usuario') + (req.user.role === 'admin' ? ' Podés cargarlo para toda la cuenta.' : ''), true);
+    if (limit !== null && ownedCount(req.user.id) >= limit) {
+      return back(res, '/numbers', limitMsg(limit, 'Cada usuario') + (req.user.role === 'admin' ? ' Los de toda la cuenta también cuentan en tu tope.' : ''), true);
     }
     const r = db.prepare('INSERT INTO numbers (label, account_id, owner_id, created_at) VALUES (?, ?, ?, ?)').run(label, req.user.account_id, owner, Date.now());
     res.redirect(`/numbers/${r.lastInsertRowid}/link`);
@@ -717,12 +723,17 @@ export function createApp({ db, wa, config }) {
     const number = getNumber(req.params.id, req.user);
     if (!number) return res.status(404).render('error', { message: 'No existe ese número.' });
     let owner = null;
+    const limit = numberLimit(req.user.account_id);
+    const full = (userId) => limit !== null && ownedCount(userId) >= limit;
     if (req.body.owner && req.body.owner !== 'account') {
-      const u = db.prepare('SELECT id, username FROM users WHERE id = ? AND account_id = ?').get(Number(req.body.owner), req.user.account_id);
+      const u = db.prepare('SELECT id, username, role FROM users WHERE id = ? AND account_id = ?').get(Number(req.body.owner), req.user.account_id);
       if (!u) return back(res, '/numbers', 'Elegí un usuario de tu cuenta.', true);
-      const limit = numberLimit(req.user.account_id);
-      if (u.id !== number.owner_id && limit !== null && ownedCount(u.id) >= limit) return back(res, '/numbers', `${u.username} ya tiene ${limit} número${limit === 1 ? '' : 's'}.`, true);
+      // Si ya le contaba (es suyo, o es de toda la cuenta y él es admin), no cambia su tope.
+      const alreadyCounted = u.id === number.owner_id || (u.role === 'admin' && number.owner_id === null);
+      if (!alreadyCounted && full(u.id)) return back(res, '/numbers', `${u.username} ya tiene ${limit} número${limit === 1 ? '' : 's'}.`, true);
       owner = u.id;
+    } else if (number.owner_id !== null && number.owner_id !== req.user.id && full(req.user.id)) {
+      return back(res, '/numbers', `Los números de toda la cuenta cuentan en tu tope y ya tenés ${limit}.`, true);
     }
     db.prepare('UPDATE numbers SET owner_id = ? WHERE id = ?').run(owner, number.id);
     back(res, '/numbers', owner === null ? `"${number.label}" ahora es de toda la cuenta.` : `"${number.label}" ahora es de un solo usuario.`);
@@ -796,6 +807,11 @@ export function createApp({ db, wa, config }) {
 
   app.post('/users', requireAdmin, (req, res) => {
     const { username, password } = req.body;
+    // Solo el superadmin crea administradores. El admin de un cliente arma su
+    // equipo de contenidos: así nadie ve ni maneja a alguien de su mismo nivel.
+    if (req.body.role === 'admin' && !req.user.superadmin) {
+      return back(res, '/users', 'Solo el superadministrador puede crear administradores.', true);
+    }
     const role = req.body.role === 'admin' ? 'admin' : 'editor';
     if (!username || !password || password.length < 8) {
       return back(res, '/users', 'Completá todos los campos. La contraseña necesita al menos 8 caracteres.', true);
@@ -818,8 +834,9 @@ export function createApp({ db, wa, config }) {
   // Solo se tocan usuarios de la misma cuenta, y al superadministrador solo él mismo.
   app.param('userId', (req, res, next, id) => {
     if (!req.user) return next(); // requireAdmin lo manda a entrar
-    const target = db.prepare('SELECT id, superadmin FROM users WHERE id = ? AND account_id = ?').get(Number(id), req.user?.account_id);
-    if (!target || (target.superadmin && target.id !== req.user.id)) {
+    const target = db.prepare('SELECT id, role, superadmin FROM users WHERE id = ? AND account_id = ?').get(Number(id), req.user?.account_id);
+    // Nadie toca a alguien de su nivel o de arriba: a otro admin solo el superadmin.
+    if (!target || (target.superadmin && target.id !== req.user.id) || (target.role === 'admin' && target.id !== req.user.id && !req.user.superadmin)) {
       return res.status(404).render('error', { message: 'No se encontró el usuario.' });
     }
     next();
@@ -856,6 +873,7 @@ export function createApp({ db, wa, config }) {
     const id = Number(req.params.userId);
     const role = req.body.role === 'admin' ? 'admin' : 'editor';
     if (id === req.user.id) return back(res, '/users', 'No podés cambiar tu propio rol.', true);
+    if (!req.user.superadmin) return back(res, '/users', 'Solo el superadministrador puede cambiar roles.', true);
     db.prepare('UPDATE users SET role = ? WHERE id = ?').run(role, id);
     back(res, '/users', role === 'admin' ? 'Ahora es administrador.' : 'Ahora es de contenidos.');
   });
