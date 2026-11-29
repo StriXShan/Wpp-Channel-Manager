@@ -62,6 +62,15 @@
 </section>
 
 <section class="card">
+  <h2>Avisos de fallas</h2>
+  <p class="muted">Si falla una publicación de tu equipo, el aviso aparece arriba en el panel y en <a href="/alerts">Avisos</a>. Dejá un mail o un WhatsApp para recibirlos también por fuera cuando se active ese envío.</p>
+  <form method="post" action="/account/alert-contact" class="row">
+    <input name="alert_contact" value="<%= alertContact %>" placeholder="tu@mail.com o +54 9 11 1234 5678" maxlength="120">
+    <button>Guardar</button>
+  </form>
+</section>
+
+<section class="card">
   <h2>Cambiar contraseña</h2>
   <form method="post" action="/account/password" class="grid-form">
     <label>Contraseña actual <input name="current_password" type="password" autocomplete="current-password" required></label>

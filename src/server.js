@@ -3,6 +3,7 @@ import { openDb } from './db.js';
 import { WhatsAppManager } from './whatsapp.js';
 import { Scheduler } from './scheduler.js';
 import { createApp } from './app.js';
+import { notifyFailure } from './alerts.js';
 
 const db = openDb(config.dbPath);
 const wa = new WhatsAppManager({
@@ -14,6 +15,7 @@ const scheduler = new Scheduler({
   wa,
   uploadsDir: config.uploadsDir,
   maxDelayMinutes: config.maxDelayMinutes,
+  onFail: (postId, reason) => notifyFailure(db, postId, reason),
 });
 
 const app = createApp({ db, wa, config });

@@ -1,0 +1,17 @@
+<%- include('partials/head', { title: 'Avisos' }) %>
+<div class="page-head">
+  <h1>Avisos</h1>
+  <% if (alerts.some(a => !a.read_at)) { %>
+    <form method="post" action="/alerts/read"><button>Marcar todo como leído</button></form>
+  <% } %>
+</div>
+<p class="muted">Acá llegan las publicaciones que fallaron <%= user.role === 'admin' ? (user.superadmin ? 'en las cuentas de tus clientes (las que cargó su administrador) y las tuyas' : 'de tu equipo') : 'tuyas' %>. Revisá el motivo, editala y reprogramala.</p>
+<% if (!alerts.length) { %><p class="empty">No hay avisos.</p><% } %>
+<% alerts.forEach(a => { %>
+  <div class="card alert-item <%= a.read_at ? 'read' : '' %>">
+    <div class="muted small"><%= fmtDate(a.created_at) %><%= a.read_at ? '' : ' · nuevo' %></div>
+    <p><%= a.message %></p>
+    <% if (a.post_id && a.own) { %><a href="/posts?view=history">Ver en el historial</a><% } %>
+  </div>
+<% }) %>
+<%- include('partials/foot') %>
