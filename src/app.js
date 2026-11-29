@@ -18,7 +18,7 @@ import {
 import { getSetting, isExpired, planSummary, setSetting, userSeats } from './db.js';
 import { syncConnections } from './connections.js';
 import { DEFAULT_STORAGE_MB, FULL_MSG, fitsInStorage, storageInfo, storageLimit } from './storage.js';
-import { stripImageMetadata } from './images.js';
+import { ensureThumb, makeThumb, removeThumb, stripImageMetadata } from './images.js';
 import { audit, backupCodesLeft, newBackupCodes, useBackupCode } from './audit.js';
 import { newSecret, setupQr, verifyCode } from './totp.js';
 import { LoginLimiter, sameOrigin, securityHeaders } from './security.js';
@@ -375,6 +375,24 @@ export function createApp({ db, wa, config }) {
     res.sendFile(path.join(config.uploadsDir, file), (err) => err && res.status(404).end());
   });
 
+  // Miniatura de una imagen (copia chica para grillas y listas). Si no se puede
+  // crear, se manda la original para que igual se vea.
+  app.get('/thumbs/:file', requireLogin, async (req, res) => {
+    const file = path.basename(req.params.file);
+    if (!UPLOAD_NAME.test(file) || !db.prepare('SELECT 1 FROM uploads WHERE name = ? AND account_id = ?').get(file, req.user.account_id)) {
+      return res.status(404).end();
+    }
+    let target;
+    try {
+      target = await ensureThumb(config.uploadsDir, file);
+    } catch {
+      target = path.join(config.uploadsDir, file);
+    }
+    // El nombre de cada imagen es único y no cambia: el navegador la puede guardar.
+    res.set('Cache-Control', 'private, max-age=604800, immutable');
+    res.sendFile(target, (err) => err && !res.headersSent && res.status(404).end());
+  });
+
   // ---------- Publicaciones ----------
 
   // Todo lo que sigue se filtra por la cuenta (cliente) de quien está usando
@@ -464,6 +482,7 @@ export function createApp({ db, wa, config }) {
           continue;
         }
         saveUpload(req, file, files.length === 1 ? title : '');
+        await makeThumb(config.uploadsDir, file.filename).catch(() => {});
         saved++;
       } catch {
         await fs.promises.unlink(file.path).catch(() => {});
@@ -498,6 +517,7 @@ export function createApp({ db, wa, config }) {
     } else {
       db.prepare('DELETE FROM uploads WHERE name = ?').run(img.name);
       await fs.promises.unlink(path.join(config.uploadsDir, img.name)).catch(() => {});
+      await removeThumb(config.uploadsDir, img.name);
     }
     back(res, '/library', 'Imagen borrada de la biblioteca.');
   });
@@ -709,6 +729,7 @@ export function createApp({ db, wa, config }) {
     }
     try {
       saveUpload(req, req.file);
+      await makeThumb(config.uploadsDir, req.file.filename).catch(() => {});
       next();
     } catch {
       await fs.promises.unlink(req.file.path).catch(() => {});
@@ -1243,7 +1264,10 @@ export function createApp({ db, wa, config }) {
     for (const n of db.prepare('SELECT id FROM numbers WHERE account_id = ?').all(client.id)) await wa.logout(n.id);
     const files = db.prepare('SELECT name FROM uploads WHERE account_id = ?').all(client.id);
     db.prepare('DELETE FROM accounts WHERE id = ?').run(client.id);
-    for (const f of files) fs.promises.unlink(path.join(config.uploadsDir, f.name)).catch(() => {});
+    for (const f of files) {
+      fs.promises.unlink(path.join(config.uploadsDir, f.name)).catch(() => {});
+      removeThumb(config.uploadsDir, f.name);
+    }
     back(res, '/clients', `Cliente "${client.name}" borrado con sus usuarios, números y publicaciones.`);
   });
 

@@ -25,6 +25,7 @@ export function storageUsed(db, uploadsDir, accountId) {
   for (const o of orphans) {
     db.prepare('DELETE FROM uploads WHERE name = ?').run(o.name);
     fs.rmSync(path.join(uploadsDir, o.name), { force: true });
+    fs.rmSync(path.join(uploadsDir, 'thumbs', `${path.parse(o.name).name}.webp`), { force: true });
   }
   for (const u of db.prepare('SELECT name FROM uploads WHERE account_id = ? AND size IS NULL').all(accountId)) {
     let size = 0;

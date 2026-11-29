@@ -59,7 +59,7 @@ test('cupo de imágenes: 200 MB por cliente, avisa y deja subir de nuevo al borr
   assert.equal(db.prepare("SELECT COUNT(*) AS n FROM uploads WHERE account_id = ? AND title = 'foto'").get(acc).n, 1);
   const fromPost = await upload(cli, 'image', '/posts', { type: 'image', scheduled_at: '2030-01-01T10:00' });
   assert.match(fromPost.location, /límite de 200 MB/);
-  assert.equal(fs.readdirSync(tmp).length, 2, 'lo rechazado no queda en el disco');
+  assert.equal(fs.readdirSync(tmp).filter((f) => f !== 'thumbs').length, 2, 'lo rechazado no queda en el disco');
   assert.match((await req('GET', '/library', { cookie: cli })).text, /Se llenó/);
   assert.match((await req('GET', '/plan', { cookie: cli })).text, /Lleno/);
 

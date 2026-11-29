@@ -5,6 +5,7 @@ import { Scheduler } from './scheduler.js';
 import { createApp } from './app.js';
 import { notifyFailure } from './alerts.js';
 import { syncConnections } from './connections.js';
+import { backfillThumbs } from './images.js';
 
 const db = openDb(config.dbPath);
 const wa = new WhatsAppManager({
@@ -38,3 +39,5 @@ setInterval(() => syncConnections(db, wa).catch((err) => console.error('sync', e
 // Una vez por día: limpieza de sesiones vencidas.
 setInterval(() => cleanupDb(db), 24 * 3600 * 1000);
 scheduler.start(config.schedulerIntervalMs);
+// Miniaturas de las imágenes subidas antes de que existieran, de a una y sin apuro.
+setTimeout(() => backfillThumbs(db, config.uploadsDir).then((n) => n && console.log(`Miniaturas creadas: ${n}`)).catch(() => {}), 10000);

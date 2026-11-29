@@ -35,7 +35,7 @@
 <div class="media-grid">
   <% images.forEach(img => { %>
   <div class="media-item">
-    <a href="/uploads/<%= img.name %>" target="_blank" rel="noopener"><img src="/uploads/<%= img.name %>" alt="<%= img.title %>" loading="lazy"></a>
+    <a href="/uploads/<%= img.name %>" target="_blank" rel="noopener"><img src="/thumbs/<%= img.name %>" alt="<%= img.title %>" loading="lazy"></a>
     <div class="media-info">
       <% if (canManage(img)) { %>
         <form method="post" action="/library/<%= img.name %>/rename" class="media-title">

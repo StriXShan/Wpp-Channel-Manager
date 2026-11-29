@@ -40,7 +40,7 @@
         <% library.forEach(img => { %>
           <label class="pick" title="<%= img.title %>">
             <input type="radio" name="library_image" value="<%= img.name %>" <%= img.name === post.image_path ? 'checked' : '' %>>
-            <img src="/uploads/<%= img.name %>" alt="<%= img.title %>" loading="lazy">
+            <img src="/thumbs/<%= img.name %>" alt="<%= img.title %>" loading="lazy">
             <span class="small"><%= img.title || 'Sin nombre' %></span>
           </label>
         <% }) %>
