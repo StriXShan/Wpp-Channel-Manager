@@ -81,6 +81,7 @@
     <li>Para usarla, tocá <b>Usar en una publicación</b>. También podés elegirla al armar una publicación, en <b>"O elegí una imagen de la biblioteca"</b>.</li>
   </ol>
   <div class="tip">💡 Toda imagen que subís en una publicación también queda guardada en la biblioteca.</div>
+  <% if (!isSuper) { %><div class="tip warn">⚠️ La cuenta tiene un espacio limitado para imágenes (arriba de la Biblioteca ves cuánto usás). Si se llena, no se pueden subir más hasta que borres las que ya no uses.</div><% } %>
   <details><summary>Si borro una imagen, ¿se rompe una publicación?</summary>
     <p>No. Si alguna publicación la usa, la imagen sale de la biblioteca pero esa publicación la conserva.</p></details>
 </section>
@@ -154,6 +155,7 @@
     <li>Si no paga, tocá <b>Desactivar</b>: nadie de esa cuenta entra, no se publica nada y sus números quedan en pausa. Con <b>Activar</b> vuelve todo, y los números se reconectan solos.</li>
     <li>Si querés que se corte sola, usá <b>Desactivar sola en una fecha</b> (y <b>Sacar la fecha</b> para quitarla). <b>+1 usuario</b> y <b>−1</b> cambian cuántos usuarios tiene. En <b>Editar datos</b> cambiás a mano los dos límites, <b>Usuarios para su equipo</b> y <b>Números por usuario</b>, y lo mismo podés hacer con tu Cuenta principal.</li>
   </ol>
+  <p>Cada cliente tiene un <b>espacio para imágenes</b> (200 MB si no lo cambiás), que se ajusta en <b>Nuevo cliente</b> o en <b>Editar datos</b>. Tu cuenta no tiene límite.</p>
   <div class="tip">💡 Cargá <b>Tu contacto</b> para que los clientes sepan a quién escribirle para reactivar o sumar usuarios.</div>
   <p class="muted">"Borrar para siempre" elimina el cliente con sus publicaciones e imágenes, y no se puede deshacer.</p>
 </section>
