@@ -246,3 +246,36 @@ details.hint p { margin: 4px 0 0; }
 .inline-details form { margin-top: 6px; }
 .inline-details select { width: auto; }
 .clients-table tr.manage-row[hidden] { display: none; }
+
+/* Calendario semanal en Publicaciones */
+.week-cal { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 12px; margin-bottom: 16px; }
+.week-head { display: flex; align-items: center; gap: 12px; margin-bottom: 10px; }
+.week-label { flex: 1; font-weight: 600; }
+.week-head .week-arrow:first-child { order: 0; }
+.week-arrow { display: inline-grid; place-items: center; width: 34px; height: 34px; border: 1px solid var(--line); border-radius: 99px; text-decoration: none; color: var(--text); font-size: 22px; line-height: 1; background: var(--bg); }
+.week-arrow:hover { border-color: var(--accent); color: var(--accent); }
+.week-days { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 6px; }
+.week-day { display: flex; flex-direction: column; gap: 2px; padding: 8px 10px; min-height: 84px; border: 1px solid var(--line); border-radius: 10px; background: var(--bg); color: var(--text); text-decoration: none; }
+.week-day:hover { border-color: var(--accent); }
+.wd-name { font-size: .8rem; color: var(--muted); }
+.wd-num { font-size: 1.35rem; font-weight: 700; line-height: 1.2; }
+.wd-count { margin-top: auto; font-size: .78rem; align-self: flex-start; padding: 1px 8px; border-radius: 99px; background: var(--ok-bg); color: var(--text); white-space: nowrap; }
+.wd-count.empty-count { background: none; color: var(--muted); padding: 1px 0; }
+.week-day.past { opacity: .5; }
+.week-day.past .wd-count:not(.empty-count) { background: var(--line); }
+.week-day.today { border-color: var(--accent); }
+.week-day.today .wd-name { color: var(--accent); font-weight: 600; }
+.week-day.selected { border-color: var(--accent); background: var(--accent); color: var(--accent-text); opacity: 1; }
+.week-day.selected .wd-name { color: var(--accent-text); }
+.week-day.selected .wd-count { background: rgba(0,0,0,.18); color: var(--accent-text); }
+.wd-short { display: none; }
+.day-filter { margin: 0 0 4px; }
+@media (max-width: 760px) {
+  .week-cal { padding: 10px 8px; }
+  .week-days { gap: 4px; }
+  .week-day { padding: 6px 2px; min-height: 70px; align-items: center; text-align: center; }
+  .wd-long { display: none; }
+  .wd-short { display: inline; }
+  .wd-num { font-size: 1.1rem; }
+  .wd-count { align-self: center; padding: 1px 6px; }
+}

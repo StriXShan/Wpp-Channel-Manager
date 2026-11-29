@@ -15,6 +15,37 @@
   <div class="notice error"><%= failedCount %> publicación<%= failedCount > 1 ? 'es' : '' %> no se pudo publicar. <a href="/posts?view=history">Ver el historial</a></div>
 <% } %>
 
+<%
+  const qs = (extra) => {
+    const p = new URLSearchParams();
+    if (filters.channel) p.set('channel', filters.channel);
+    if (filters.author) p.set('author', filters.author);
+    if (q) p.set('q', q);
+    Object.entries(extra).forEach(([k, v]) => { if (v !== '' && v !== null && v !== undefined) p.set(k, v); });
+    const t = p.toString();
+    return '/posts' + (t ? '?' + t : '');
+  };
+%>
+<section class="week-cal" aria-label="Calendario de la semana">
+  <div class="week-head">
+    <a class="week-arrow" href="<%= qs({ view: view === 'history' ? 'history' : '', week: calendar.week - 1 }) %>" aria-label="Semana anterior" title="Semana anterior">‹</a>
+    <span class="week-label"><%= calendar.week === 0 ? 'Próximos 7 días' : calendar.label %></span>
+    <% if (calendar.week !== 0) { %><a class="small" href="<%= qs({ view: view === 'history' ? 'history' : '' }) %>">Volver a hoy</a><% } %>
+    <a class="week-arrow" href="<%= qs({ view: view === 'history' ? 'history' : '', week: calendar.week + 1 }) %>" aria-label="Semana siguiente" title="Semana siguiente">›</a>
+  </div>
+  <div class="week-days">
+    <% calendar.days.forEach(d => { %>
+      <a class="week-day<%= d.past ? ' past' : '' %><%= d.today ? ' today' : '' %><%= d.selected ? ' selected' : '' %>"
+         href="<%= d.selected ? qs({ view: view === 'history' ? 'history' : '', week: calendar.week }) : qs({ view: d.past ? 'history' : '', day: d.key }) %>"
+         title="<%= d.selected ? 'Ver todos los días' : (d.count ? d.count + ' publicaci' + (d.count === 1 ? 'ón' : 'ones') : 'Sin publicaciones') %>">
+        <span class="wd-name"><span class="wd-long"><%= d.name %></span><span class="wd-short"><%= d.name.slice(0, 3) %></span></span>
+        <span class="wd-num"><%= d.num %></span>
+        <% if (d.count) { %><span class="wd-count"><%= d.count %> <span class="wd-long">publicaci<%= d.count === 1 ? 'ón' : 'ones' %></span></span><% } else { %><span class="wd-count empty-count">–</span><% } %>
+      </a>
+    <% }) %>
+  </div>
+</section>
+
 <nav class="tabs">
   <a href="/posts" class="<%= view === 'upcoming' ? 'active' : '' %>">Próximas</a>
   <a href="/posts?view=history" class="<%= view === 'history' ? 'active' : '' %>">Historial</a>
@@ -22,6 +53,7 @@
 
 <form class="filters" method="get" action="/posts">
   <input type="hidden" name="view" value="<%= view %>">
+  <% if (calendar.selectedKey) { %><input type="hidden" name="day" value="<%= calendar.selectedKey %>"><% } %>
   <input name="q" value="<%= q %>" placeholder="Buscar por texto">
   <select name="channel">
     <option value="">Todos los canales</option>
@@ -36,8 +68,12 @@
   <button>Filtrar</button>
 </form>
 
+<% if (calendar.selected) { %>
+  <p class="day-filter">Mostrando solo el <strong><%= calendar.selected %></strong>. <a href="<%= qs({ view: view === 'history' ? 'history' : '', week: calendar.week }) %>">Ver todos los días</a></p>
+<% } %>
+
 <% if (!posts.length) { %>
-  <p class="empty"><%= view === 'upcoming' ? 'No hay publicaciones programadas.' : 'No hay publicaciones para mostrar.' %></p>
+  <p class="empty"><%= calendar.selected ? (view === 'upcoming' ? 'No hay publicaciones programadas para ese día.' : 'No hay publicaciones de ese día.') : view === 'upcoming' ? 'No hay publicaciones programadas.' : 'No hay publicaciones para mostrar.' %></p>
 <% } %>
 
 <% let lastDay = null; posts.forEach(p => {

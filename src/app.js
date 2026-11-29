@@ -72,6 +72,8 @@ export function createApp({ db, wa, config }) {
     const d = new Date(ms);
     return (yearFmt.format(d) === yearFmt.format(new Date()) ? dayFmt : dayYearFmt).format(d);
   };
+  const calFmt = new Intl.DateTimeFormat('es-AR', { day: 'numeric', month: 'short', timeZone: config.timezone });
+  const WEEKDAYS = ['Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado', 'Domingo'];
   const timeFmt = new Intl.DateTimeFormat('es-AR', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23', timeZone: config.timezone });
 
   app.set('view engine', 'ejs');
@@ -534,6 +536,53 @@ export function createApp({ db, wa, config }) {
       where.push("(p.text LIKE ? OR COALESCE(p.image_caption, '') LIKE ?)");
       args.push(`%${q}%`, `%${q}%`);
     }
+    // Franja de calendario: 7 días desde hoy (las flechas mueven de a 7), con el conteo de publicaciones por día.
+    const dayMatch = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(req.query.day || ''));
+    const selectedDay = dayMatch ? new Date(Number(dayMatch[1]), Number(dayMatch[2]) - 1, Number(dayMatch[3])) : null;
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+    let week = Number.parseInt(req.query.week, 10);
+    if (!Number.isInteger(week) || Math.abs(week) > 104) {
+      week = selectedDay ? Math.floor(Math.round((selectedDay - today) / 86400000) / 7) : 0;
+    }
+    const weekStart = new Date(today.getFullYear(), today.getMonth(), today.getDate() + week * 7);
+    const weekEnd = new Date(weekStart.getFullYear(), weekStart.getMonth(), weekStart.getDate() + 7);
+    const timeCol = view === 'upcoming' ? 'p.scheduled_at' : 'COALESCE(p.sent_at, p.scheduled_at)';
+    // Lo que vale para la lista y para el calendario (cuenta, persona, canal, texto), sin estado ni día.
+    const baseWhere = [...where.filter((w) => !w.startsWith('p.status')).slice()];
+    const baseArgs = [...args];
+    if (selectedDay) {
+      const next = new Date(selectedDay.getFullYear(), selectedDay.getMonth(), selectedDay.getDate() + 1);
+      where.push(`${timeCol} >= ? AND ${timeCol} < ?`);
+      args.push(selectedDay.getTime(), next.getTime());
+    }
+    const calTimes = db
+      .prepare(
+        `SELECT COALESCE(p.sent_at, p.scheduled_at) AS t FROM posts p JOIN channels c ON c.id = p.channel_id JOIN numbers n ON n.id = c.number_id
+         WHERE ${baseWhere.join(' AND ')} AND p.status != 'cancelled'
+           AND COALESCE(p.sent_at, p.scheduled_at) >= ? AND COALESCE(p.sent_at, p.scheduled_at) < ?`
+      )
+      .all(...baseArgs, weekStart.getTime(), weekEnd.getTime());
+    const calendar = {
+      week,
+      label: `${calFmt.format(weekStart)} – ${calFmt.format(new Date(weekEnd.getTime() - 1))}`,
+      days: Array.from({ length: 7 }, (_, i) => {
+        const d = new Date(weekStart.getFullYear(), weekStart.getMonth(), weekStart.getDate() + i);
+        const next = new Date(d.getFullYear(), d.getMonth(), d.getDate() + 1);
+        return {
+          key: toDateInput(d.getTime()),
+          name: WEEKDAYS[(d.getDay() + 6) % 7],
+          num: d.getDate(),
+          past: d < today,
+          today: d.getTime() === today.getTime(),
+          selected: selectedDay !== null && d.getTime() === selectedDay.getTime(),
+          count: calTimes.filter((r) => r.t >= d.getTime() && r.t < next.getTime()).length,
+        };
+      }),
+      selected: selectedDay ? dayFmt.format(selectedDay) : null,
+      selectedKey: selectedDay ? toDateInput(selectedDay.getTime()) : '',
+    };
+
     const order = view === 'upcoming' ? 'p.scheduled_at ASC' : 'COALESCE(p.sent_at, p.scheduled_at) DESC';
     const posts = db
       .prepare(
@@ -560,6 +609,7 @@ export function createApp({ db, wa, config }) {
       channels: channelOptions(req.user),
       authors: req.user.role === 'admin' ? db.prepare('SELECT id, username FROM users WHERE account_id = ? ORDER BY username').all(req.user.account_id) : [],
       filters: { author: req.query.author || '', channel: req.query.channel || '' },
+      calendar,
       canEdit: (p) => canEdit(req.user, p),
     });
   });
