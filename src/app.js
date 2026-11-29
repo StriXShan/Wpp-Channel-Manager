@@ -63,6 +63,15 @@ export function createApp({ db, wa, config }) {
   const dayFmt = new Intl.DateTimeFormat('es-AR', {
     weekday: 'long', day: 'numeric', month: 'long', timeZone: config.timezone,
   });
+  // Si la fecha no es de este año se muestra el año (ej. un vencimiento a 12 meses).
+  const dayYearFmt = new Intl.DateTimeFormat('es-AR', {
+    weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', timeZone: config.timezone,
+  });
+  const yearFmt = new Intl.DateTimeFormat('es-AR', { year: 'numeric', timeZone: config.timezone });
+  const fmtDay = (ms) => {
+    const d = new Date(ms);
+    return (yearFmt.format(d) === yearFmt.format(new Date()) ? dayFmt : dayYearFmt).format(d);
+  };
   const timeFmt = new Intl.DateTimeFormat('es-AR', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23', timeZone: config.timezone });
 
   app.set('view engine', 'ejs');
@@ -83,7 +92,7 @@ export function createApp({ db, wa, config }) {
       TYPE_LABELS,
       NUMBER_STATES,
       fmtDate: (ms) => dateFmt.format(new Date(ms)),
-      fmtDay: (ms) => dayFmt.format(new Date(ms)),
+      fmtDay,
       fmtTime: (ms) => timeFmt.format(new Date(ms)),
       toInput: (ms) => {
         if (!ms) return '';
@@ -113,7 +122,7 @@ export function createApp({ db, wa, config }) {
     if (!user || user.superadmin || user.account_expires_at === null || user.account_expires_at === undefined) return null;
     const days = daysUntil(user.account_expires_at);
     if (days > 7) return null;
-    const when = dayFmt.format(new Date(user.account_expires_at));
+    const when = fmtDay(user.account_expires_at);
     if (days === 0) return 'La cuenta vence hoy a la medianoche. Después nadie de la cuenta va a poder entrar ni se van a publicar las programadas.';
     return `La cuenta vence ${days === 1 ? 'mañana' : `en ${days} días`} (${when}). Para renovarla, hablá con quien te dio el acceso.`;
   }
@@ -1129,7 +1138,7 @@ export function createApp({ db, wa, config }) {
     const msg =
       expires === null ? `"${client.name}" está activa.`
       : expires < Date.now() ? `"${client.name}" quedó desactivada: nadie de la cuenta entra y sus números quedan en pausa.`
-      : `"${client.name}" vence el ${dayFmt.format(new Date(expires))}.`;
+      : `"${client.name}" vence el ${fmtDay(expires)}.`;
     back(res, '/clients', msg);
   });
 
