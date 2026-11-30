@@ -140,8 +140,19 @@ ufw --force enable >/dev/null
 say "Copia de seguridad diaria (se guardan las últimas 7 en /root/backups)"
 cat > /etc/cron.daily/wcm-backup <<'CRON'
 #!/bin/sh
+# Copia diaria de WCM: base de datos (copia consistente), sesión de WhatsApp, imágenes y /etc/wcm.env.
+# Se guardan las últimas 7 en /root/backups. Restaurar: tar -xzf ... -C /var/lib wcm; wcm.env va a /etc.
+set -e
+umask 077
 mkdir -p /root/backups && chmod 700 /root/backups
-tar -czf /root/backups/wcm-$(date +%F).tar.gz -C /var/lib wcm 2>/dev/null
+TMP=$(mktemp -d)
+trap 'rm -rf "$TMP"' EXIT
+mkdir "$TMP/wcm"
+node --disable-warning=ExperimentalWarning -e 'const{DatabaseSync}=require("node:sqlite");new DatabaseSync(process.argv[1],{readOnly:true}).prepare("VACUUM INTO ?").run(process.argv[2])' /var/lib/wcm/app.db "$TMP/wcm/app.db"
+tar -cf "$TMP/b.tar" --exclude='wcm/app.db*' -C /var/lib wcm -C /etc wcm.env
+tar -rf "$TMP/b.tar" -C "$TMP" wcm/app.db
+OUT=/root/backups/wcm-$(date +%F).tar.gz
+gzip -c "$TMP/b.tar" > "$OUT.tmp" && mv "$OUT.tmp" "$OUT"
 ls -1t /root/backups/wcm-*.tar.gz | tail -n +8 | xargs -r rm -f
 CRON
 chmod 755 /etc/cron.daily/wcm-backup
