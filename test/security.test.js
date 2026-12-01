@@ -24,3 +24,12 @@ test('rechaza formularios que vienen de otro sitio', () => {
   assert.equal(run({ origin: 'https://malo.com' }), 403);
   assert.equal(run({ referer: 'https://malo.com/x' }), 403);
 });
+
+test('el registro de intentos fallidos no crece sin fin', () => {
+  let t = 0;
+  const l = new LoginLimiter({ now: () => t });
+  for (let i = 0; i < 1500; i++) l.fail(`ip${i}`, 'x');
+  t += 16 * 60 * 1000; // pasó la ventana
+  l.fail('otra', 'x');
+  assert.ok(l.failures.size <= 2);
+});

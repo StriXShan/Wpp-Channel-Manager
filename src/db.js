@@ -62,6 +62,18 @@ CREATE TABLE IF NOT EXISTS uploads (
   account_id INTEGER NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
   created_at INTEGER NOT NULL
 );
+-- Avisos de publicaciones fallidas para quien está "arriba" del autor.
+CREATE TABLE IF NOT EXISTS alerts (
+  id INTEGER PRIMARY KEY,
+  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  post_id INTEGER REFERENCES posts(id) ON DELETE SET NULL,
+  message TEXT NOT NULL,
+  created_at INTEGER NOT NULL,
+  read_at INTEGER,
+  -- off: sin canal externo · pending · sent · error · no_contact
+  external_status TEXT NOT NULL DEFAULT 'off'
+);
+CREATE INDEX IF NOT EXISTS alerts_user ON alerts (user_id, read_at);
 `;
 
 export function openDb(dbPath) {
@@ -71,6 +83,8 @@ export function openDb(dbPath) {
   db.exec(SCHEMA);
   const userCols = db.prepare('PRAGMA table_info(users)').all().map((c) => c.name);
   if (!userCols.includes('totp_secret')) db.exec('ALTER TABLE users ADD COLUMN totp_secret TEXT');
+  // Mail o WhatsApp donde recibir avisos de fallas (cuando se active el canal externo).
+  if (!userCols.includes('alert_contact')) db.exec('ALTER TABLE users ADD COLUMN alert_contact TEXT');
   const postCols = db.prepare('PRAGMA table_info(posts)').all().map((c) => c.name);
   // Índice de la opción correcta cuando la encuesta es un cuestionario.
   if (!postCols.includes('poll_correct')) db.exec('ALTER TABLE posts ADD COLUMN poll_correct INTEGER');
@@ -78,12 +92,30 @@ export function openDb(dbPath) {
   if (!postCols.includes('image_caption')) db.exec('ALTER TABLE posts ADD COLUMN image_caption TEXT');
   migrateAccounts(db);
   migrateLibrary(db);
+  migrateStorage(db);
+  // Índices para las búsquedas de todos los días (después de las migraciones,
+  // porque algunas columnas se agregan ahí).
+  db.exec(`
+    CREATE INDEX IF NOT EXISTS posts_channel ON posts (channel_id);
+    CREATE INDEX IF NOT EXISTS posts_author ON posts (created_by);
+    CREATE INDEX IF NOT EXISTS posts_image ON posts (image_path);
+    CREATE INDEX IF NOT EXISTS numbers_account ON numbers (account_id);
+    CREATE INDEX IF NOT EXISTS numbers_owner ON numbers (owner_id);
+    CREATE INDEX IF NOT EXISTS uploads_account ON uploads (account_id);
+    CREATE INDEX IF NOT EXISTS sessions_user ON sessions (user_id);
+  `);
+  cleanupDb(db);
   // Si el proceso se cortó en medio de un envío no sabemos si salió: se marca
   // como fallida para que alguien revise el canal antes de reintentar.
   db.prepare(
     "UPDATE posts SET status = 'failed', error = 'El sistema se reinició durante el envío. Revisá el canal antes de reintentar.' WHERE status = 'sending'"
   ).run();
   return db;
+}
+
+/** Borra las sesiones vencidas (nadie las puede usar y la tabla solo crece). */
+export function cleanupDb(db, now = Date.now()) {
+  db.prepare('DELETE FROM sessions WHERE expires_at < ?').run(now);
 }
 
 /**
@@ -102,6 +134,11 @@ function migrateAccounts(db) {
   }
   // Cuántos usuarios puede tener el cliente además de su administrador
   // principal (el que creó el superadmin). NULL = sin límite.
+  // Dueño del número: NULL = de toda la cuenta (lo usan todos). Si el dueño se
+  // borra, el número pasa a ser de la cuenta.
+  if (!cols('numbers').includes('owner_id')) db.exec('ALTER TABLE numbers ADD COLUMN owner_id INTEGER REFERENCES users(id) ON DELETE SET NULL');
+  // Cuántos números puede tener a su nombre cada usuario. NULL = sin límite.
+  if (!cols('accounts').includes('numbers_per_user')) db.exec('ALTER TABLE accounts ADD COLUMN numbers_per_user INTEGER');
   if (!cols('accounts').includes('user_limit')) db.exec('ALTER TABLE accounts ADD COLUMN user_limit INTEGER');
   // Plan que paga el cliente (solo informativo: el cobro es por fuera).
   // plan_users = usuarios incluidos en el precio; lo que pase de ahí son extras.
@@ -123,9 +160,11 @@ function migrateAccounts(db) {
     name TEXT NOT NULL,
     price REAL,
     users INTEGER NOT NULL DEFAULT 2,
+    numbers_per_user INTEGER NOT NULL DEFAULT 2,
     extra_user_price REAL,
     created_at INTEGER NOT NULL
   )`);
+  if (!cols('plans').includes('numbers_per_user')) db.exec('ALTER TABLE plans ADD COLUMN numbers_per_user INTEGER NOT NULL DEFAULT 2');
   const orphans =
     db.prepare('SELECT COUNT(*) AS n FROM users WHERE account_id IS NULL').get().n +
     db.prepare('SELECT COUNT(*) AS n FROM numbers WHERE account_id IS NULL').get().n;
@@ -184,4 +223,13 @@ function migrateLibrary(db) {
     ALTER TABLE uploads ADD COLUMN in_library INTEGER NOT NULL DEFAULT 1;
     ALTER TABLE uploads ADD COLUMN uploaded_by INTEGER REFERENCES users(id) ON DELETE SET NULL;
   `);
+}
+
+/**
+ * Cupo de imágenes por cuenta: uploads.size guarda lo que pesa cada archivo y
+ * accounts.storage_mb el cupo (NULL = 200 MB). La cuenta del superadmin no tiene cupo.
+ */
+function migrateStorage(db) {
+  if (!db.prepare('PRAGMA table_info(uploads)').all().some((c) => c.name === 'size')) db.exec('ALTER TABLE uploads ADD COLUMN size INTEGER');
+  if (!db.prepare('PRAGMA table_info(accounts)').all().some((c) => c.name === 'storage_mb')) db.exec('ALTER TABLE accounts ADD COLUMN storage_mb INTEGER');
 }

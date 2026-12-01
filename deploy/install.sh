@@ -126,6 +126,9 @@ server {
 NGINX
 ln -sf /etc/nginx/sites-available/wcm /etc/nginx/sites-enabled/wcm
 rm -f /etc/nginx/sites-enabled/default
+# Nginx sin mostrar su versión y sin TLS viejos (1.0/1.1) en ningún sitio.
+grep -qE '^\s*server_tokens' /etc/nginx/nginx.conf || echo 'server_tokens off;' > /etc/nginx/conf.d/wcm-hardening.conf
+sed -i -E 's/^(\s*ssl_protocols)\s+[^;]*;/\1 TLSv1.2 TLSv1.3;/' /etc/nginx/nginx.conf
 nginx -t -q
 systemctl reload nginx
 

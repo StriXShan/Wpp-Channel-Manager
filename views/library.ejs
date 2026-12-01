@@ -5,6 +5,14 @@
 </div>
 <p class="muted">Las imágenes de tu equipo, guardadas en el panel para usarlas cuando quieras. Todo lo que se sube al armar una publicación también queda acá.</p>
 
+<% if (storage.limit !== null) { %>
+<div class="notice <%= storage.full ? 'error' : storage.percent >= 90 ? 'warn' : '' %>">
+  Espacio de imágenes de la cuenta: <strong><%= storage.usedMb %> MB de <%= storage.limitMb %> MB</strong> (<%= storage.percent %>%).
+  <progress class="meter" max="100" value="<%= storage.percent %>"></progress>
+  <% if (storage.full) { %>Se llenó: para subir más, borrá imágenes que ya no uses (abajo, "Borrar").<% } else if (storage.percent >= 90) { %>Casi lleno: conviene borrar imágenes que ya no uses.<% } %>
+</div>
+<% } %>
+
 <form class="card stack" method="post" action="/library" enctype="multipart/form-data">
   <label>Subir imágenes (JPG, PNG o WEBP, hasta 10 MB cada una, hasta 20 a la vez)
     <input type="file" name="images" accept="image/jpeg,image/png,image/webp" multiple required>

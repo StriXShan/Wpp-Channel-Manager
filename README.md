@@ -13,7 +13,7 @@ Panel web para programar publicaciones en canales de WhatsApp. Se vinculan uno o
 - **Publicaciones:** texto (con formato de WhatsApp), imagen con texto al pie, o encuesta (2 a 12 opciones, una o varias respuestas). La encuesta puede llevar una imagen arriba, con texto al pie opcional (se publican seguidas), y puede ser un **cuestionario** con respuesta correcta. Vista previa mientras se escribe.
 - **Programación:** a la hora elegida se publica sola. Botón "Publicar ahora" para probar.
 - **Biblioteca:** las imágenes del equipo guardadas en el panel (en vez de Drive), con nombre y buscador. Se suben de a varias, se eligen al armar una publicación y todo lo que se sube en una publicación queda guardado ahí.
-- **Próximas, Historial y Todas:** agenda por día, lo publicado o fallido con el motivo, y todas las publicaciones con buscador. Cualquier publicación se puede duplicar para reusarla.
+- **Próximas e Historial:** agenda por día y lo publicado, cancelado o fallido con el motivo, las dos con buscador. Cualquier publicación se puede duplicar para reusarla.
 - **Guía de uso:** sección *Ayuda* dentro del panel, paso a paso y según el rol (contenidos, administrador, superadmin), con accesos directos desde las pantallas principales.
 - **Usuarios:** rol *Contenidos* (carga y ve sus publicaciones) y rol *Administrador* (ve las de todos, maneja números, canales y usuarios). Nadie puede registrarse solo: el primer administrador se crea con el código de instalación y las demás cuentas, y sus roles, las crea y cambia un administrador.
 - **Fallas:** si un número está desconectado a la hora de publicar, se reintenta durante 15 minutos y después queda como "Falló" con el motivo, para reprogramarla.
@@ -58,20 +58,18 @@ El panel queda en el puerto 3000. Para crear el primer administrador necesitás 
 
 Para usarlo desde afuera conviene ponerle un dominio con HTTPS (por ejemplo con Caddy o Nginx delante) y configurar `SECURE_COOKIES=true`.
 
-## Clientes y vencimientos
+## Clientes
 
 Para vender el panel a otras personas, cada cliente es una **cuenta** separada:
 
-- Quien instala el sistema (el que crea el primer usuario) es el **superadministrador**. En la sección *Clientes* crea cada cliente con su administrador y una fecha de vencimiento, y la extiende (+30 días, +90 días, +1 año o una fecha a mano), la bloquea en el momento o la deja sin vencimiento.
-- El administrador de cada cliente crea sus subcuentas en *Usuarios*. Todas comparten el vencimiento de su cuenta.
-- Cada cliente ve solo sus números, canales, publicaciones, biblioteca e imágenes. El superadministrador tampoco mezcla los datos de los clientes con los suyos.
-- Al pasar la fecha (al final de ese día), nadie de la cuenta puede entrar y sus publicaciones programadas no salen: se marcan como fallidas con el motivo. Los números quedan vinculados, así que al renovar no hay que escanear el QR de nuevo. Siete días antes, el panel del cliente muestra un aviso.
-- Al actualizar una instalación que ya tenía datos, todo lo existente pasa a la *Cuenta principal*, que no vence, y el primer administrador queda como superadministrador. No se pierde nada.
-
-- **Planes y usuarios:** el superadmin arma planes modelo (nombre, precio por mes, usuarios incluidos, precio del usuario extra) y elige uno al crear cada cliente; los valores se copian al cliente y se pueden retocar. El admin del cliente puede crear tantos usuarios como permita su plan (sin contarse a sí mismo); con "+1 usuario" se le suma un extra. Arriba de *Clientes* se ve la facturación mensual de los clientes al día.
-- **Mi plan:** el admin de cada cliente ve su plan, cuánto paga, sus usuarios, el vencimiento y el contacto que cargás en *Clientes*.
-
-La renovación es manual: el cobro se arregla por fuera del panel.
+- Quien instala el sistema (el que crea el primer usuario) es el **superadministrador**. En *Clientes* crea cada cliente con su administrador y lo **activa o desactiva** con un botón. Opcionalmente, una fecha en la que se desactiva sola. El precio y el cobro se arreglan por fuera del panel.
+- El administrador de cada cliente crea las cuentas de su equipo en *Usuarios*, hasta la cantidad que le diste (2 por defecto, sin contarlo a él). "+1 usuario" le suma uno.
+- **Números por usuario:** el único sin límite es el superadministrador. Todos los demás (clientes y también el resto de los usuarios de la cuenta principal) tienen tope. Cada persona vincula hasta 2 números a su nombre (se cambia por cliente) y ve solo los suyos. El administrador ve los de todo su equipo y puede cargar números "para toda la cuenta", que usa todo el equipo; esos cuentan en el límite del administrador, sumados a los que tenga a su nombre (con límite 2, entre los suyos y los de toda la cuenta tiene hasta 2).
+- Cada cliente ve solo lo suyo (números, canales, publicaciones, biblioteca, imágenes) y lo de los que dependen de él; nunca lo de otros clientes.
+- Cliente desactivado: nadie de la cuenta entra, sus publicaciones programadas no salen (quedan como fallidas con el motivo) y sus números quedan **en pausa**: se desconectan de WhatsApp pero siguen vinculados. Al activarlo se reconectan solos, sin escanear el QR.
+- **Espacio para imágenes:** cada cliente tiene 200 MB (se cambia en *Editar datos*). Al llenarse, no se puede subir más y el panel pide borrar imágenes que no se usen en la *Biblioteca*; la barra de uso aparece ahí y en *Mi plan*. Tu cuenta principal no tiene cupo.
+- En *Mi plan* el admin del cliente ve su estado, sus límites y el contacto que cargás en *Clientes*.
+- Al actualizar una instalación con datos, todo lo existente pasa a la *Cuenta principal*, que nunca se desactiva ni tiene límite de usuarios (los números sí: solo el superadministrador no tiene tope), y el primer administrador queda como superadministrador.
 
 ## Si te roban el usuario
 

@@ -10,13 +10,13 @@
     <li><a href="#publicar">Programar una publicación</a></li>
     <li><a href="#encuestas">Encuestas y cuestionarios</a></li>
     <li><a href="#biblioteca">Biblioteca de imágenes</a></li>
-    <li><a href="#agenda">Próximas, Historial y Todas</a></li>
+    <li><a href="#agenda">Próximas e Historial</a></li>
+    <li><a href="#numeros"><%= isAdmin ? 'Números y canales' : 'Mis números' %></a></li>
     <% if (isAdmin) { %>
-      <li><a href="#numeros">Vincular un número y agregar canales</a></li>
       <li><a href="#usuarios">Usuarios y roles</a></li>
-      <% if (!isSuper) { %><li><a href="#plan">Mi plan y renovación</a></li><% } %>
+      <% if (!isSuper) { %><li><a href="#plan">Mi plan</a></li><% } %>
     <% } %>
-    <% if (isSuper) { %><li><a href="#clientes">Clientes, planes y vencimientos</a></li><% } %>
+    <% if (isSuper) { %><li><a href="#clientes">Clientes: activar y desactivar</a></li><% } %>
     <li><a href="#cuenta">Mi cuenta y seguridad</a></li>
     <% if (isSuper) { %><li><a href="#recuperar">Si te roban el usuario</a></li><% } %>
     <li><a href="#problemas">Si algo no sale</a></li>
@@ -81,16 +81,18 @@
     <li>Para usarla, tocá <b>Usar en una publicación</b>. También podés elegirla al armar una publicación, en <b>"O elegí una imagen de la biblioteca"</b>.</li>
   </ol>
   <div class="tip">💡 Toda imagen que subís en una publicación también queda guardada en la biblioteca.</div>
+  <% if (!isSuper) { %><div class="tip warn">⚠️ La cuenta tiene un espacio limitado para imágenes (arriba de la Biblioteca ves cuánto usás). Si se llena, no se pueden subir más hasta que borres las que ya no uses.</div><% } %>
   <details><summary>Si borro una imagen, ¿se rompe una publicación?</summary>
     <p>No. Si alguna publicación la usa, la imagen sale de la biblioteca pero esa publicación la conserva.</p></details>
 </section>
 
 <section class="card help" id="agenda">
-  <h2>Próximas, Historial y Todas</h2>
+  <h2>Próximas e Historial</h2>
   <ul>
     <li><b>Próximas</b>: lo que va a salir, ordenado por día y hora.</li>
     <li><b>Historial</b>: lo que ya salió, lo cancelado y lo que falló, con el motivo.</li>
-    <li><b>Todas</b>: todas las publicaciones, con buscador por texto, canal y persona.</li>
+    <li>Arriba está el <b>calendario</b> con los próximos 7 días y cuántas publicaciones tiene cada uno. Tocá un día para ver solo ese día (tocalo de nuevo para ver todos), y usá las flechas para pasar de semana.</li>
+    <li>En las dos podés buscar por texto, canal y persona.</li>
   </ul>
   <% if (isAdmin) { %>
     <p class="muted">Como administrador ves las publicaciones de todo el equipo. Quien tiene el rol Contenidos ve solo las suyas.</p>
@@ -99,11 +101,15 @@
   <% } %>
 </section>
 
-<% if (isAdmin) { %>
 <section class="card help" id="numeros">
-  <h2>Vincular un número y agregar canales</h2>
+  <h2><%= isAdmin ? 'Números y canales' : 'Mis números' %></h2>
+  <% if (isAdmin) { %>
+    <p>Cada persona del equipo puede tener sus propios números (hasta el límite de la cuenta) y ve solo los suyos. Vos ves todos, y podés cargar números <b>para toda la cuenta</b>, que puede usar todo el equipo <%= isSuper ? '(como superadmin, sos el único sin tope de números)' : '(cuentan dentro de tu límite)' %>. Con <b>Cambiar dueño</b> pasás un número de una persona a otra.</p>
+  <% } else { %>
+    <p>En <b>Mis números</b> vinculás los números que van a ser tuyos (hasta el límite que te dé tu administrador). Solo vos los ves. Además podés publicar en los canales de los números que el administrador cargó para toda la cuenta.</p>
+  <% } %>
   <ol class="steps">
-    <li>Entrá a <b>Números y canales</b>, poné un nombre para reconocer el número (por ejemplo "Número 1") y tocá <b>Agregar y escanear QR</b>: aparece un código QR.</li>
+    <li>Entrá a <b><%= isAdmin ? 'Números y canales' : 'Mis números' %></b>, poné un nombre para reconocer el número (por ejemplo "Número 1") y tocá <b>Agregar y escanear QR</b>: aparece un código QR.</li>
     <li>En el celular de ese número abrí WhatsApp y andá a <b>Dispositivos vinculados</b>. Tocá <b>Vincular un dispositivo</b> y escaneá el QR.</li>
     <li>Cuando diga <span class="badge">Conectado</span>, pegá el <b>link del canal</b> (lo sacás en WhatsApp desde el canal, con Compartir: <code>https://whatsapp.com/channel/…</code>) y tocá <b>Agregar canal</b>.</li>
   </ol>
@@ -112,6 +118,8 @@
     <p>Si en el celular se cerró la sesión del dispositivo vinculado, hay que tocar <b>Escanear QR</b> y escanearlo de nuevo. Mientras está desconectado, las publicaciones esperan 15 minutos y después quedan como "Falló" para que las reprogrames.</p></details>
 </section>
 
+<% if (isAdmin) { %>
+
 <section class="card help" id="usuarios">
   <h2>Usuarios y roles</h2>
   <ul>
@@ -119,33 +127,38 @@
     <li><b>Contenidos</b>: carga y programa publicaciones, usa la biblioteca y ve solo lo suyo.</li>
   </ul>
   <ol class="steps">
-    <li>En <b>Usuarios</b>, tocá <b>Agregar administrador</b> o <b>Agregar a contenidos</b>, completá usuario y contraseña y tocá <b>Crear</b>.</li>
+    <li>En <b>Usuarios</b>, tocá <b><%= isSuper ? 'Agregar administrador o Agregar a contenidos' : 'Agregar a contenidos' %></b>, completá usuario y contraseña y tocá <b>Crear</b>.</li>
     <li>Pasale el usuario y la contraseña a la persona. Puede cambiar la contraseña en <b>Mi cuenta</b>.</li>
   </ol>
-  <p class="muted">Desde ahí también podés cambiar el rol de alguien, ponerle una contraseña nueva o sacarle la verificación en dos pasos si perdió el celular.</p>
+  <% if (isSuper) { %>
+    <p class="muted">Desde ahí también podés cambiar el rol de alguien, ponerle una contraseña nueva o sacarle la verificación en dos pasos si perdió el celular. Solo vos podés crear administradores o cambiar roles.</p>
+  <% } else { %>
+    <p class="muted">Desde ahí también le podés poner una contraseña nueva a alguien de tu equipo o sacarle la verificación en dos pasos si perdió el celular. Para sumar otro administrador, pedíselo a quien te dio el acceso.</p>
+  <% } %>
 </section>
 
 <% if (!isSuper) { %>
 <section class="card help" id="plan">
-  <h2>Mi plan y renovación</h2>
-  <p>En <b>Mi plan</b> ves tu plan, cuántos usuarios incluye, cuántos usás y hasta cuándo está activa la cuenta.</p>
-  <div class="tip warn">⚠️ Si la cuenta vence, nadie del equipo puede entrar y las publicaciones programadas no salen hasta que se renueve. Los números siguen vinculados, así que al renovar no hace falta escanear el QR de nuevo.</div>
-  <p>Para renovar o sumar usuarios, escribile al contacto que aparece en <b>Mi plan</b>.</p>
+  <h2>Mi plan</h2>
+  <p>En <b>Mi plan</b> ves cuántos usuarios y números tiene tu cuenta, cuántos usás y si está activa.</p>
+  <div class="tip warn">⚠️ Si la cuenta se desactiva, nadie del equipo puede entrar y las publicaciones programadas no salen. Los números quedan en pausa y se reconectan solos al reactivarla, así que no hace falta escanear el QR de nuevo.</div>
+  <p>Para sumar usuarios o reactivar la cuenta, escribile por Telegram al contacto que aparece en <b>Mi plan</b> (tocás el nombre y se abre el chat).</p>
 </section>
 <% } %>
 <% } %>
 
 <% if (isSuper) { %>
 <section class="card help" id="clientes">
-  <h2>Clientes, planes y vencimientos</h2>
+  <h2>Clientes: activar y desactivar</h2>
   <ol class="steps">
-    <li>En <b>Clientes → Planes</b> creá tus planes modelo, con precio por mes, usuarios incluidos y precio por usuario extra.</li>
-    <li>En <b>Nuevo cliente</b> elegí un plan, poné el nombre, el usuario y la contraseña del administrador del cliente y la fecha de vencimiento.</li>
+    <li>En <b>Clientes</b> tocá <b>+ Nuevo cliente</b> y poné el nombre, el usuario y la contraseña de su administrador. En <b>Límites y fecha</b> podés cambiar cuántos <b>usuarios para su equipo</b> tiene, cuántos <b>números por usuario</b>, el <b>espacio para imágenes</b> (200 MB si no lo tocás) y una fecha en que se desactiva sola (opcional).</li>
     <li>Pasale el usuario al cliente. Él vincula sus números y crea a su equipo, y no ve nada de los demás clientes.</li>
-    <li>Para renovar, usá los botones <b>+30 días</b>, <b>+1 año</b>, etc., o poné una fecha. <b>+1 usuario</b> le suma un lugar extra.</li>
+    <li>Para cambiar algo de un cliente, tocá <b>Gestionar</b> en su fila. Ahí están todas las opciones juntas.</li>
+    <li>Si no paga, en <b>Gestionar</b> tocá <b>Desactivar ahora</b>: nadie de esa cuenta entra, no se publica nada y sus números quedan en pausa. Con <b>Activar</b> vuelve todo, y los números se reconectan solos.</li>
+    <li>Si querés que se corte sola, usá <b>Poner fecha de corte</b> (y <b>Sacar la fecha</b> para quitarla). En <b>Datos y límites</b> cambiás a mano los usuarios, los números por usuario y el espacio para imágenes. En tu Cuenta principal, solo los números por usuario de tu equipo: vos no tenés tope.</li>
   </ol>
-  <div class="tip">💡 Arriba ves la facturación mensual y quién vence en los próximos 7 días. Cargá <b>Tu contacto</b> para que los clientes sepan a quién escribirle.</div>
-  <p class="muted">"Bloquear ahora" corta el acceso al momento. "Borrar para siempre" elimina el cliente con sus publicaciones e imágenes, y no se puede deshacer.</p>
+  <div class="tip">💡 Cargá tu usuario de Telegram en <b>Tu contacto</b> (al final de Clientes) para que los clientes sepan a quién escribirle para reactivar o sumar usuarios.</div>
+  <p class="muted">"Borrar para siempre" elimina el cliente con sus publicaciones e imágenes, y no se puede deshacer.</p>
 </section>
 <% } %>
 
@@ -174,10 +187,12 @@
 
 <section class="card help" id="problemas">
   <h2>Si algo no sale</h2>
+  <details><summary>¿Quién se entera si algo falla?</summary>
+    <p>Si falla una publicación de alguien de contenidos, le llega un aviso al administrador de la cuenta. Si falla una del administrador, le llega a quien le dio el acceso al panel. El aviso aparece arriba en rojo y en <a href="/alerts">Avisos</a>.</p></details>
   <details><summary>Una publicación dice "Falló"</summary>
     <p>Leé el motivo en <b>Historial</b>. Lo más común es que el número estaba desconectado. Revisá el canal por si salió una parte (por ejemplo, la imagen sin la encuesta), tocá <b>Editar</b>, elegí un horario nuevo y guardá.</p></details>
   <details><summary>No veo ningún canal para elegir</summary>
-    <p><%= isAdmin ? 'Todavía no agregaste canales: andá a Números y canales.' : 'Pedile a un administrador que vincule un número y agregue los canales.' %></p></details>
+    <p><%= isAdmin ? 'Todavía no agregaste canales: andá a Números y canales.' : 'Vinculá un número en Mis números y agregale sus canales, o pedile a tu administrador que cargue uno para toda la cuenta.' %></p></details>
   <details><summary>"Ese horario ya pasó"</summary>
     <p>Elegí una hora futura, o tocá <b>Publicar ahora</b> si querés que salga ya.</p></details>
   <details><summary>No puedo entrar</summary>

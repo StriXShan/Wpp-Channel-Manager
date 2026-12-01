@@ -1,14 +1,34 @@
 <%- include('partials/head', { title: 'Números y canales' }) %>
 <div class="page-head"><h1>Números y canales</h1><a class="muted small" href="/help#numeros">¿Cómo vinculo un número?</a></div>
 
+<% if (expired) { %><div class="notice warn">La cuenta está vencida: los números quedan en pausa (siguen vinculados) y se reconectan solos cuando se renueve.</div><% } %>
 <div class="card">
   <h2>Agregar un número</h2>
-  <p class="muted">Usá números dedicados a esto, no tu WhatsApp personal. Vas a necesitar el celular de ese número para escanear el QR.</p>
-  <form method="post" action="/numbers" class="row">
+  <p class="muted small">
+    <% if (limit !== null) { %>Tenés <strong><%= mine %></strong> de <strong><%= limit %></strong> número<%= limit === 1 ? '' : 's' %>.<% } else { %>Como superadministrador no tenés límite de números.<% } %>
+    Usá números dedicados a esto, no tu WhatsApp personal.
+  </p>
+  <% if (canAdd) { %>
+  <form method="post" action="/numbers" class="row add-number">
     <input name="label" placeholder="Nombre para reconocerlo (ej.: Número 1)" required>
+    <% if (user.role === 'admin') { %>
+      <select name="owner" title="De quién es el número">
+        <option value="account">Para toda la cuenta</option>
+        <option value="me" <%= limit === null || mine < limit ? '' : 'disabled' %>>A mi nombre</option>
+      </select>
+    <% } %>
     <button class="primary">Agregar y escanear QR</button>
   </form>
+  <% if (user.role === 'admin') { %>
+    <details class="hint"><summary class="small">¿"Para toda la cuenta" o "A mi nombre"?</summary>
+      <p class="muted small">"Para toda la cuenta" lo puede usar todo el equipo y cuenta dentro de tu límite de administrador, sumado a los que tengas a tu nombre. Los números que carga cada persona de tu equipo son solo suyos y cuentan en el límite de esa persona.</p>
+    </details>
+  <% } %>
+  <% } else { %>
+    <p class="notice warn">Ya tenés <%= mine %> número<%= mine === 1 ? '' : 's' %>, el máximo de tu plan. Para sumar otro, pedíselo a tu administrador.</p>
+  <% } %>
 </div>
+<% if (!numbers.length && user.role !== 'admin') { %><p class="muted">Todavía no tenés números a tu nombre. Igual podés publicar en los canales de los números de toda la cuenta.</p><% } %>
 
 <% numbers.forEach(n => { %>
 <section class="card number">
@@ -16,6 +36,7 @@
     <div>
       <h2><%= n.label %></h2>
       <span class="muted"><%= n.phone ? '+' + n.phone : 'Sin número detectado' %></span>
+      <% if (user.role === 'admin') { %><span class="muted small"> · <%= n.owner ? 'De ' + n.owner : 'De toda la cuenta' %></span><% } %>
     </div>
     <span class="badge state-<%= n.status.state %>"><%= NUMBER_STATES[n.status.state] || n.status.state %></span>
   </div>
@@ -26,10 +47,22 @@
     <% if (n.status.state === 'open' || n.status.state === 'connecting') { %>
       <form method="post" action="/numbers/<%= n.id %>/logout" onsubmit="return confirm('¿Desvincular este número? Habrá que volver a escanear el QR.')"><button class="link">Desvincular</button></form>
     <% } %>
+    <% if (user.role === 'admin') { %>
+      <details class="inline-details">
+        <summary>Cambiar dueño</summary>
+        <form method="post" action="/numbers/<%= n.id %>/owner" class="row">
+          <select name="owner" aria-label="Dueño del número">
+            <option value="account" <%= n.owner_id ? '' : 'selected' %>>Toda la cuenta</option>
+            <% members.forEach(m => { %><option value="<%= m.id %>" <%= n.owner_id === m.id ? 'selected' : '' %>><%= m.username %></option><% }) %>
+          </select>
+          <button>Guardar</button>
+        </form>
+      </details>
+    <% } %>
     <form method="post" action="/numbers/<%= n.id %>/delete" onsubmit="return confirm('¿Borrar este número con sus canales y publicaciones?')"><button class="link danger">Borrar</button></form>
   </div>
 
-  <h3>Canales</h3>
+  <h3>Canales <span class="muted">(<%= n.channels.length %>)</span></h3>
   <% if (!n.channels.length) { %><p class="muted">Todavía no agregaste canales para este número.</p><% } %>
   <ul class="list">
     <% n.channels.forEach(c => { %>
@@ -44,7 +77,9 @@
       <input name="link" placeholder="Link del canal: https://whatsapp.com/channel/…" required>
       <button>Agregar canal</button>
     </form>
-    <p class="muted small">En WhatsApp: abrí el canal, tocá el nombre y después "Compartir link". El número tiene que ser administrador del canal.</p>
+    <details class="hint"><summary class="small">¿Dónde saco el link?</summary>
+      <p class="muted small">En WhatsApp: abrí el canal, tocá el nombre y después "Compartir link". El número tiene que ser administrador del canal.</p>
+    </details>
   <% } else { %>
     <p class="muted small">Conectá el número para agregar canales.</p>
   <% } %>

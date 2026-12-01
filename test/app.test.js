@@ -60,7 +60,7 @@ test('flujo completo: alta de admin, canal, publicación y permisos', async () =
   await req('POST', '/users', { body: { name: 'Ana', username: 'ana', password: 'secreto123', role: 'editor' }, cookie: admin });
   const ana = (await req('POST', '/login', { body: { username: 'ana', password: 'secreto123' } })).cookie;
   assert.doesNotMatch((await req('GET', '/posts', { cookie: ana })).text, /Hola canal/);
-  assert.equal((await req('GET', '/numbers', { cookie: ana })).res.status, 403);
+  assert.doesNotMatch((await req('GET', '/numbers', { cookie: ana })).text, /<h2>Número 1<\/h2>/, 'no ve los números de otros');
   assert.equal((await req('GET', `/posts/${post.id}/edit`, { cookie: ana })).res.status, 404);
 
   await req('POST', '/posts', { body: { channel_id: '1', type: 'text', text: 'Post de Ana', scheduled_at: '2030-01-02T10:00' }, cookie: ana });

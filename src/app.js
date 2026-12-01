@@ -16,6 +16,8 @@ import {
   requireSuperadmin,
 } from './auth.js';
 import { getSetting, isExpired, planSummary, setSetting, userSeats } from './db.js';
+import { syncConnections } from './connections.js';
+import { DEFAULT_STORAGE_MB, FULL_MSG, fitsInStorage, storageInfo, storageLimit } from './storage.js';
 import { stripImageMetadata } from './images.js';
 import { audit, backupCodesLeft, newBackupCodes, useBackupCode } from './audit.js';
 import { newSecret, setupQr, verifyCode } from './totp.js';
@@ -35,6 +37,7 @@ const NUMBER_STATES = {
   open: 'Conectado',
   qr: 'Esperando escaneo',
   connecting: 'Conectando…',
+  paused: 'En pausa (cuenta vencida)',
   unlinked: 'Sin vincular',
 };
 
@@ -60,6 +63,17 @@ export function createApp({ db, wa, config }) {
   const dayFmt = new Intl.DateTimeFormat('es-AR', {
     weekday: 'long', day: 'numeric', month: 'long', timeZone: config.timezone,
   });
+  // Si la fecha no es de este año se muestra el año (ej. un vencimiento a 12 meses).
+  const dayYearFmt = new Intl.DateTimeFormat('es-AR', {
+    weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', timeZone: config.timezone,
+  });
+  const yearFmt = new Intl.DateTimeFormat('es-AR', { year: 'numeric', timeZone: config.timezone });
+  const fmtDay = (ms) => {
+    const d = new Date(ms);
+    return (yearFmt.format(d) === yearFmt.format(new Date()) ? dayFmt : dayYearFmt).format(d);
+  };
+  const calFmt = new Intl.DateTimeFormat('es-AR', { day: 'numeric', month: 'short', timeZone: config.timezone });
+  const WEEKDAYS = ['Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado', 'Domingo'];
   const timeFmt = new Intl.DateTimeFormat('es-AR', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23', timeZone: config.timezone });
 
   app.set('view engine', 'ejs');
@@ -69,6 +83,9 @@ export function createApp({ db, wa, config }) {
   // Con Docker el proxy llega desde la red interna: ver TRUST_PROXY en el README.
   app.set('trust proxy', config.trustProxy || 'loopback');
   app.use(securityHeaders);
+  // Con HTTPS (en el VPS) el navegador recuerda que este sitio solo va por HTTPS.
+  // Se empieza con un día; se puede alargar cuando todo esté estable.
+  if (config.secureCookies) app.use((req, res, next) => (res.set('Strict-Transport-Security', 'max-age=86400'), next()));
   app.use(sameOrigin);
   app.use(express.urlencoded({ extended: false }));
   app.use('/static', express.static(path.join(root, 'public')));
@@ -80,7 +97,7 @@ export function createApp({ db, wa, config }) {
       TYPE_LABELS,
       NUMBER_STATES,
       fmtDate: (ms) => dateFmt.format(new Date(ms)),
-      fmtDay: (ms) => dayFmt.format(new Date(ms)),
+      fmtDay,
       fmtTime: (ms) => timeFmt.format(new Date(ms)),
       toInput: (ms) => {
         if (!ms) return '';
@@ -91,6 +108,7 @@ export function createApp({ db, wa, config }) {
       flash: req.query.ok || null,
       flashError: req.query.err || null,
       accountNotice: accountNotice(req.user),
+      unreadAlerts: req.user ? db.prepare('SELECT COUNT(*) AS n FROM alerts WHERE user_id = ? AND read_at IS NULL').get(req.user.id).n : 0,
     });
     next();
   });
@@ -109,14 +127,14 @@ export function createApp({ db, wa, config }) {
     if (!user || user.superadmin || user.account_expires_at === null || user.account_expires_at === undefined) return null;
     const days = daysUntil(user.account_expires_at);
     if (days > 7) return null;
-    const when = dayFmt.format(new Date(user.account_expires_at));
+    const when = fmtDay(user.account_expires_at);
     if (days === 0) return 'La cuenta vence hoy a la medianoche. Después nadie de la cuenta va a poder entrar ni se van a publicar las programadas.';
     return `La cuenta vence ${days === 1 ? 'mañana' : `en ${days} días`} (${when}). Para renovarla, hablá con quien te dio el acceso.`;
   }
 
   // Toda acción de administración queda en el registro de actividad, con el
   // mensaje que vio quien la hizo (por ejemplo: 'Cliente "X" creado').
-  const AUDITED = /^\/(clients|plans|users)(\/|$)/;
+  const AUDITED = /^\/(clients|users|numbers)(\/|$)/;
   app.use((req, res, next) => {
     if (req.method !== 'POST' || !AUDITED.test(req.path)) return next();
     res.on('finish', () => {
@@ -132,6 +150,17 @@ export function createApp({ db, wa, config }) {
   });
 
   const hasUsers = () => db.prepare('SELECT COUNT(*) AS n FROM users').get().n > 0;
+  // Contacto de ventas por Telegram: se guarda solo el usuario (sin @ ni t.me/).
+  const telegramHandle = (v) => {
+    const h = String(v || '').trim().replace(/^(https?:\/\/)?(www\.)?(t\.me|telegram\.me)\//i, '').replace(/^@/, '').replace(/\/+$/, '');
+    return /^[A-Za-z0-9_]{5,32}$/.test(h) ? h : null;
+  };
+  // Valores viejos (de antes de Telegram) se muestran tal cual, sin link.
+  const contactInfo = (v) => {
+    if (!v) return null;
+    const h = telegramHandle(v);
+    return h ? { handle: h, url: `https://t.me/${h}`, text: `@${h}` } : { text: v };
+  };
   const back = (res, url, msg, isError = false) =>
     res.redirect(`${url}${url.includes('?') ? '&' : '?'}${isError ? 'err' : 'ok'}=${encodeURIComponent(msg)}`);
 
@@ -177,7 +206,7 @@ export function createApp({ db, wa, config }) {
   });
 
   const limiter = new LoginLimiter();
-  const EXPIRED_MSG = 'La cuenta está vencida. Para seguir usando el panel, pedí que te renueven el acceso.';
+  const EXPIRED_MSG = 'La cuenta está desactivada. Para seguir usando el panel, pedí que te la vuelvan a activar.';
   const accountExpired = (user) =>
     !user.superadmin && isExpired(db.prepare('SELECT expires_at FROM accounts WHERE id = ?').get(user.account_id));
   const DUMMY_HASH = hashPassword(crypto.randomBytes(12).toString('hex'));
@@ -309,6 +338,24 @@ export function createApp({ db, wa, config }) {
     back(res, '/account', 'Verificación en dos pasos desactivada.');
   });
 
+  // ---------- Avisos de fallas ----------
+
+  app.get('/alerts', requireLogin, (req, res) => {
+    const alerts = db
+      .prepare(
+        `SELECT al.*, (n.account_id = ?) AS own FROM alerts al
+         LEFT JOIN posts p ON p.id = al.post_id LEFT JOIN channels c ON c.id = p.channel_id LEFT JOIN numbers n ON n.id = c.number_id
+         WHERE al.user_id = ? ORDER BY al.id DESC LIMIT 100`
+      )
+      .all(req.user.account_id, req.user.id);
+    res.render('alerts', { alerts });
+  });
+
+  app.post('/alerts/read', requireLogin, (req, res) => {
+    db.prepare('UPDATE alerts SET read_at = ? WHERE user_id = ? AND read_at IS NULL').run(Date.now(), req.user.id);
+    back(res, '/alerts', 'Avisos marcados como leídos.');
+  });
+
   app.post('/account/password', requireLogin, (req, res) => {
     const row = db.prepare('SELECT password_hash FROM users WHERE id = ?').get(req.user.id);
     const next = String(req.body.new_password || '');
@@ -343,13 +390,22 @@ export function createApp({ db, wa, config }) {
 
   // Todo lo que sigue se filtra por la cuenta (cliente) de quien está usando
   // el panel: un cliente nunca ve números, canales ni publicaciones de otro.
-  const channelOptions = (accountId) =>
-    db
+  // Números que alguien puede usar: el admin, todos los de la cuenta; el resto,
+  // los suyos y los compartidos (sin dueño).
+  const visibleNumbers = (user, alias = 'n') =>
+    user.role === 'admin'
+      ? { sql: `${alias}.account_id = ?`, args: [user.account_id] }
+      : { sql: `${alias}.account_id = ? AND (${alias}.owner_id IS NULL OR ${alias}.owner_id = ?)`, args: [user.account_id, user.id] };
+
+  const channelOptions = (user) => {
+    const v = visibleNumbers(user);
+    return db
       .prepare(
         `SELECT c.id, c.name, n.label AS number_label, n.id AS number_id FROM channels c
-         JOIN numbers n ON n.id = c.number_id WHERE n.account_id = ? ORDER BY n.label, c.name`
+         JOIN numbers n ON n.id = c.number_id WHERE ${v.sql} ORDER BY n.label, c.name`
       )
-      .all(accountId);
+      .all(...v.args);
+  };
 
   // Solo se aceptan nombres de imagen generados por el panel y que existan en
   // la carpeta de subidas: el campo viene del formulario y no es confiable.
@@ -364,10 +420,18 @@ export function createApp({ db, wa, config }) {
   // Toda imagen subida (desde la biblioteca o al armar una publicación) queda
   // guardada en la biblioteca de su cuenta para reusarla.
   const titleFrom = (file) => path.parse(String(file.originalname || '')).name.slice(0, 80);
+  const fileSize = (file) => {
+    try {
+      return fs.statSync(file.path).size;
+    } catch {
+      return 0;
+    }
+  };
   const saveUpload = (req, file, title) =>
     db
-      .prepare('INSERT INTO uploads (name, account_id, created_at, title, in_library, uploaded_by) VALUES (?, ?, ?, ?, 1, ?)')
-      .run(file.filename, req.user.account_id, Date.now(), (title || titleFrom(file)).trim().slice(0, 80), req.user.id);
+      .prepare('INSERT INTO uploads (name, account_id, created_at, title, in_library, uploaded_by, size) VALUES (?, ?, ?, ?, 1, ?, ?)')
+      .run(file.filename, req.user.account_id, Date.now(), (title || titleFrom(file)).trim().slice(0, 80), req.user.id, fileSize(file));
+  const storageFullMsg = (accountId) => FULL_MSG(Math.round(storageLimit(db, accountId) / 1048576));
 
   const libraryImages = (accountId, q = '') =>
     db
@@ -387,7 +451,12 @@ export function createApp({ db, wa, config }) {
 
   app.get('/library', requireLogin, (req, res) => {
     const q = String(req.query.q || '').trim().slice(0, 80);
-    res.render('library', { images: libraryImages(req.user.account_id, q), q, canManage: (img) => canManageImage(req.user, img) });
+    res.render('library', {
+      images: libraryImages(req.user.account_id, q),
+      q,
+      canManage: (img) => canManageImage(req.user, img),
+      storage: storageInfo(db, config.uploadsDir, req.user.account_id),
+    });
   });
 
   app.post('/library', requireLogin, upload.array('images', 20), async (req, res) => {
@@ -395,18 +464,31 @@ export function createApp({ db, wa, config }) {
     if (!files.length) return back(res, '/library', 'Elegí una o más imágenes (JPG, PNG o WEBP, hasta 10 MB).', true);
     const title = String(req.body.title || '').trim();
     let saved = 0;
+    let noRoom = 0;
     for (const file of files) {
       try {
         await stripImageMetadata(file.path, file.mimetype);
+        // Cupo de la cuenta: lo que no entra no se guarda.
+        if (!fitsInStorage(db, config.uploadsDir, req.user.account_id, fileSize(file))) {
+          noRoom++;
+          await fs.promises.unlink(file.path).catch(() => {});
+          continue;
+        }
         saveUpload(req, file, files.length === 1 ? title : '');
         saved++;
       } catch {
         await fs.promises.unlink(file.path).catch(() => {});
       }
     }
+    if (noRoom && !saved) return back(res, '/library', storageFullMsg(req.user.account_id), true);
     if (!saved) return back(res, '/library', 'No se pudo leer ninguna imagen. Probá con otros archivos.', true);
-    const skipped = files.length - saved;
-    back(res, '/library', `${saved === 1 ? 'Imagen guardada' : saved + ' imágenes guardadas'} en la biblioteca.${skipped ? ` ${skipped} no se pudo leer.` : ''}`);
+    const skipped = files.length - saved - noRoom;
+    back(
+      res,
+      '/library',
+      `${saved === 1 ? 'Imagen guardada' : saved + ' imágenes guardadas'} en la biblioteca.${skipped ? ` ${skipped} no se pudo leer.` : ''}${noRoom ? ` ${noRoom} no entraron: llegaste al límite de imágenes. Borrá las que ya no uses.` : ''}`,
+      noRoom > 0
+    );
   });
 
   app.post('/library/:name/rename', requireLogin, (req, res) => {
@@ -443,7 +525,8 @@ export function createApp({ db, wa, config }) {
       .get(id);
 
   app.get('/posts', requireLogin, (req, res) => {
-    const view = ['upcoming', 'history', 'all'].includes(req.query.view) ? req.query.view : 'upcoming';
+    // "all" era una pestaña que juntaba Próximas e Historial; los links viejos van a Historial.
+    const view = req.query.view === 'history' || req.query.view === 'all' ? 'history' : 'upcoming';
     const q = String(req.query.q || '').trim();
     const where = ['n.account_id = ?'];
     const args = [req.user.account_id];
@@ -464,6 +547,53 @@ export function createApp({ db, wa, config }) {
       where.push("(p.text LIKE ? OR COALESCE(p.image_caption, '') LIKE ?)");
       args.push(`%${q}%`, `%${q}%`);
     }
+    // Franja de calendario: 7 días desde hoy (las flechas mueven de a 7), con el conteo de publicaciones por día.
+    const dayMatch = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(req.query.day || ''));
+    const selectedDay = dayMatch ? new Date(Number(dayMatch[1]), Number(dayMatch[2]) - 1, Number(dayMatch[3])) : null;
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+    let week = Number.parseInt(req.query.week, 10);
+    if (!Number.isInteger(week) || Math.abs(week) > 104) {
+      week = selectedDay ? Math.floor(Math.round((selectedDay - today) / 86400000) / 7) : 0;
+    }
+    const weekStart = new Date(today.getFullYear(), today.getMonth(), today.getDate() + week * 7);
+    const weekEnd = new Date(weekStart.getFullYear(), weekStart.getMonth(), weekStart.getDate() + 7);
+    const timeCol = view === 'upcoming' ? 'p.scheduled_at' : 'COALESCE(p.sent_at, p.scheduled_at)';
+    // Lo que vale para la lista y para el calendario (cuenta, persona, canal, texto), sin estado ni día.
+    const baseWhere = [...where.filter((w) => !w.startsWith('p.status')).slice()];
+    const baseArgs = [...args];
+    if (selectedDay) {
+      const next = new Date(selectedDay.getFullYear(), selectedDay.getMonth(), selectedDay.getDate() + 1);
+      where.push(`${timeCol} >= ? AND ${timeCol} < ?`);
+      args.push(selectedDay.getTime(), next.getTime());
+    }
+    const calTimes = db
+      .prepare(
+        `SELECT COALESCE(p.sent_at, p.scheduled_at) AS t FROM posts p JOIN channels c ON c.id = p.channel_id JOIN numbers n ON n.id = c.number_id
+         WHERE ${baseWhere.join(' AND ')} AND p.status != 'cancelled'
+           AND COALESCE(p.sent_at, p.scheduled_at) >= ? AND COALESCE(p.sent_at, p.scheduled_at) < ?`
+      )
+      .all(...baseArgs, weekStart.getTime(), weekEnd.getTime());
+    const calendar = {
+      week,
+      label: `${calFmt.format(weekStart)} – ${calFmt.format(new Date(weekEnd.getTime() - 1))}`,
+      days: Array.from({ length: 7 }, (_, i) => {
+        const d = new Date(weekStart.getFullYear(), weekStart.getMonth(), weekStart.getDate() + i);
+        const next = new Date(d.getFullYear(), d.getMonth(), d.getDate() + 1);
+        return {
+          key: toDateInput(d.getTime()),
+          name: WEEKDAYS[(d.getDay() + 6) % 7],
+          num: d.getDate(),
+          past: d < today,
+          today: d.getTime() === today.getTime(),
+          selected: selectedDay !== null && d.getTime() === selectedDay.getTime(),
+          count: calTimes.filter((r) => r.t >= d.getTime() && r.t < next.getTime()).length,
+        };
+      }),
+      selected: selectedDay ? dayFmt.format(selectedDay) : null,
+      selectedKey: selectedDay ? toDateInput(selectedDay.getTime()) : '',
+    };
+
     const order = view === 'upcoming' ? 'p.scheduled_at ASC' : 'COALESCE(p.sent_at, p.scheduled_at) DESC';
     const posts = db
       .prepare(
@@ -487,9 +617,10 @@ export function createApp({ db, wa, config }) {
       q,
       posts,
       failedCount,
-      channels: channelOptions(req.user.account_id),
+      channels: channelOptions(req.user),
       authors: req.user.role === 'admin' ? db.prepare('SELECT id, username FROM users WHERE account_id = ? ORDER BY username').all(req.user.account_id) : [],
       filters: { author: req.query.author || '', channel: req.query.channel || '' },
+      calendar,
       canEdit: (p) => canEdit(req.user, p),
     });
   });
@@ -509,16 +640,17 @@ export function createApp({ db, wa, config }) {
     // Desde la biblioteca: "Usar en una publicación" arranca con esa imagen.
     const img = !from && req.query.image && getImage(String(req.query.image), req.user.account_id);
     if (img) Object.assign(post, { type: 'image', image_path: img.name });
-    res.render('post-form', { library: libraryImages(req.user.account_id), post, channels: channelOptions(req.user.account_id), error: null, duplicated: Boolean(from) });
+    res.render('post-form', { library: libraryImages(req.user.account_id), post, channels: channelOptions(req.user), error: null, duplicated: Boolean(from) });
   });
 
   function readPostForm(req, existing) {
     const b = req.body;
     const type = ['text', 'image', 'poll'].includes(b.type) ? b.type : 'text';
     const text = String(b.text || '').trim();
+    const vis = visibleNumbers(req.user);
     const channel = db
-      .prepare('SELECT c.id FROM channels c JOIN numbers n ON n.id = c.number_id WHERE c.id = ? AND n.account_id = ?')
-      .get(Number(b.channel_id), req.user.account_id);
+      .prepare(`SELECT c.id FROM channels c JOIN numbers n ON n.id = c.number_id WHERE c.id = ? AND ${vis.sql}`)
+      .get(Number(b.channel_id), ...vis.args);
     const when = b.scheduled_at ? new Date(b.scheduled_at).getTime() : NaN;
     const pollValues = String(b.poll_options || '')
       .split('\n')
@@ -576,6 +708,17 @@ export function createApp({ db, wa, config }) {
     if (!req.file) return next();
     try {
       await stripImageMetadata(req.file.path, req.file.mimetype);
+    } catch {
+      await fs.promises.unlink(req.file.path).catch(() => {});
+      req.file = null;
+      return back(res, req.params.id ? `/posts/${Number(req.params.id)}/edit` : '/posts/new', 'No se pudo leer la imagen. Probá con otro archivo.', true);
+    }
+    if (!fitsInStorage(db, config.uploadsDir, req.user.account_id, fileSize(req.file))) {
+      await fs.promises.unlink(req.file.path).catch(() => {});
+      req.file = null;
+      return back(res, req.params.id ? `/posts/${Number(req.params.id)}/edit` : '/posts/new', `${storageFullMsg(req.user.account_id)} También podés elegir una imagen que ya esté en la Biblioteca.`, true);
+    }
+    try {
       saveUpload(req, req.file);
       next();
     } catch {
@@ -588,7 +731,7 @@ export function createApp({ db, wa, config }) {
   app.post('/posts', requireLogin, upload.single('image'), cleanUpload, (req, res) => {
     if (publishNow(req.body)) req.body.scheduled_at = new Date().toISOString();
     const { post, error } = readPostForm(req);
-    if (error) return res.status(400).render('post-form', { library: libraryImages(req.user.account_id), post, channels: channelOptions(req.user.account_id), error, duplicated: false });
+    if (error) return res.status(400).render('post-form', { library: libraryImages(req.user.account_id), post, channels: channelOptions(req.user), error, duplicated: false });
     const now = Date.now();
     db.prepare(
       `INSERT INTO posts (channel_id, type, text, image_path, image_caption, poll_options, poll_multi, poll_correct, scheduled_at, status, created_by, created_at, updated_at)
@@ -613,7 +756,7 @@ export function createApp({ db, wa, config }) {
     if (!post) return;
     if (!editable(post)) return back(res, '/posts?view=history', 'Esta publicación ya salió. Podés duplicarla.', true);
     post.poll_values = post.poll_options ? JSON.parse(post.poll_options) : ['', ''];
-    res.render('post-form', { library: libraryImages(req.user.account_id), post, channels: channelOptions(req.user.account_id), error: null, duplicated: false });
+    res.render('post-form', { library: libraryImages(req.user.account_id), post, channels: channelOptions(req.user), error: null, duplicated: false });
   });
 
   app.post('/posts/:id', requireLogin, upload.single('image'), cleanUpload, (req, res) => {
@@ -622,7 +765,7 @@ export function createApp({ db, wa, config }) {
     if (!editable(existing)) return back(res, '/posts', 'Esta publicación ya salió y no se puede editar.', true);
     if (publishNow(req.body)) req.body.scheduled_at = new Date().toISOString();
     const { post, error } = readPostForm(req, existing);
-    if (error) return res.status(400).render('post-form', { library: libraryImages(req.user.account_id), post, channels: channelOptions(req.user.account_id), error, duplicated: false });
+    if (error) return res.status(400).render('post-form', { library: libraryImages(req.user.account_id), post, channels: channelOptions(req.user), error, duplicated: false });
     const r = db.prepare(
       `UPDATE posts SET channel_id = ?, type = ?, text = ?, image_path = ?, image_caption = ?, poll_options = ?, poll_multi = ?, poll_correct = ?,
        scheduled_at = ?, status = 'scheduled', error = NULL, updated_at = ? WHERE id = ? AND status IN ('scheduled', 'failed', 'cancelled')`
@@ -647,47 +790,116 @@ export function createApp({ db, wa, config }) {
     back(res, req.get('referer')?.includes('history') ? '/posts?view=history' : '/posts', 'Publicación borrada.');
   });
 
-  // ---------- Números y canales (administrador) ----------
+  // ---------- Números y canales ----------
+  // Cada usuario vincula hasta N números a su nombre (N lo fija el plan del
+  // cliente) y ve solo los suyos. El admin ve y maneja todos los de la cuenta,
+  // y puede dejarlos "de toda la cuenta" para que los use todo el equipo.
 
-  app.get('/numbers', requireAdmin, (req, res) => {
-    const numbers = db.prepare('SELECT * FROM numbers WHERE account_id = ? ORDER BY label').all(req.user.account_id).map((n) => ({
+  // El único sin tope de números es el superadministrador. Todos los demás,
+  // incluidos los usuarios de la cuenta principal, tienen el de su cuenta (2 si no se fijó otro).
+  const numberLimit = (userId) => {
+    const u = db.prepare('SELECT u.superadmin, a.numbers_per_user FROM users u JOIN accounts a ON a.id = u.account_id WHERE u.id = ?').get(userId);
+    if (!u || u.superadmin) return null;
+    return u.numbers_per_user ?? DEFAULT_NUMBERS_PER_USER;
+  };
+  // Los números "de toda la cuenta" los carga un admin, así que cuentan en su tope.
+  const ownedCount = (userId) => {
+    const u = db.prepare('SELECT role, account_id FROM users WHERE id = ?').get(userId);
+    const own = db.prepare('SELECT COUNT(*) AS n FROM numbers WHERE owner_id = ?').get(userId).n;
+    const shared = u?.role === 'admin' ? db.prepare('SELECT COUNT(*) AS n FROM numbers WHERE account_id = ? AND owner_id IS NULL').get(u.account_id).n : 0;
+    return own + shared;
+  };
+  const limitMsg = (limit, who = 'Cada usuario') =>
+    `${who} puede tener hasta ${limit} número${limit === 1 ? '' : 's'} a su nombre. Para sumar más, pedilo a quien te dio el acceso.`;
+
+  // Un número que este usuario puede manejar: el admin, cualquiera de la cuenta;
+  // los demás, solo los suyos.
+  const getNumber = (id, user) =>
+    db
+      .prepare(`SELECT * FROM numbers WHERE id = ? AND account_id = ? ${user.role === 'admin' ? '' : 'AND owner_id = ?'}`)
+      .get(Number(id), user.account_id, ...(user.role === 'admin' ? [] : [user.id]));
+
+  app.get('/numbers', requireLogin, (req, res) => {
+    const admin = req.user.role === 'admin';
+    const rows = admin
+      ? db.prepare('SELECT n.*, u.username AS owner FROM numbers n LEFT JOIN users u ON u.id = n.owner_id WHERE n.account_id = ? ORDER BY n.label').all(req.user.account_id)
+      : db.prepare('SELECT n.*, u.username AS owner FROM numbers n LEFT JOIN users u ON u.id = n.owner_id WHERE n.owner_id = ? ORDER BY n.label').all(req.user.id);
+    const numbers = rows.map((n) => ({
       ...n,
       status: wa.status(n.id),
       channels: db.prepare('SELECT * FROM channels WHERE number_id = ? ORDER BY name').all(n.id),
     }));
-    res.render('numbers', { numbers });
+    const limit = numberLimit(req.user.id);
+    const mine = ownedCount(req.user.id);
+    const expired = isExpired(db.prepare('SELECT expires_at FROM accounts WHERE id = ?').get(req.user.account_id));
+    res.render('numbers', {
+      numbers,
+      limit,
+      mine,
+      canAdd: limit === null || mine < limit,
+      members: admin ? db.prepare('SELECT id, username FROM users WHERE account_id = ? ORDER BY username').all(req.user.account_id) : [],
+      expired,
+    });
   });
 
-  app.post('/numbers', requireAdmin, async (req, res) => {
+  app.post('/numbers', requireLogin, async (req, res) => {
     const label = String(req.body.label || '').trim();
     if (!label) return back(res, '/numbers', 'Poné un nombre para reconocer el número.', true);
-    const r = db.prepare('INSERT INTO numbers (label, account_id, created_at) VALUES (?, ?, ?)').run(label, req.user.account_id, Date.now());
+    const limit = numberLimit(req.user.id);
+    // El admin puede cargarlo para toda la cuenta (sin dueño) o a su nombre;
+    // el resto, siempre a su nombre.
+    const owner = req.user.role === 'admin' && req.body.owner !== 'me' ? null : req.user.id;
+    if (limit !== null && ownedCount(req.user.id) >= limit) {
+      return back(res, '/numbers', limitMsg(limit, 'Cada usuario') + (req.user.role === 'admin' ? ' Los de toda la cuenta también cuentan en tu tope.' : ''), true);
+    }
+    const r = db.prepare('INSERT INTO numbers (label, account_id, owner_id, created_at) VALUES (?, ?, ?, ?)').run(label, req.user.account_id, owner, Date.now());
     res.redirect(`/numbers/${r.lastInsertRowid}/link`);
   });
 
-  const getNumber = (id, accountId) => db.prepare('SELECT * FROM numbers WHERE id = ? AND account_id = ?').get(Number(id), accountId);
-
-  app.get('/numbers/:id/link', requireAdmin, async (req, res) => {
-    const number = getNumber(req.params.id, req.user.account_id);
+  app.post('/numbers/:id/owner', requireAdmin, (req, res) => {
+    const number = getNumber(req.params.id, req.user);
     if (!number) return res.status(404).render('error', { message: 'No existe ese número.' });
+    let owner = null;
+    const full = (userId) => numberLimit(userId) !== null && ownedCount(userId) >= numberLimit(userId);
+    if (req.body.owner && req.body.owner !== 'account') {
+      const u = db.prepare('SELECT id, username, role FROM users WHERE id = ? AND account_id = ?').get(Number(req.body.owner), req.user.account_id);
+      if (!u) return back(res, '/numbers', 'Elegí un usuario de tu cuenta.', true);
+      // Si ya le contaba (es suyo, o es de toda la cuenta y él es admin), no cambia su tope.
+      const alreadyCounted = u.id === number.owner_id || (u.role === 'admin' && number.owner_id === null);
+      if (!alreadyCounted && full(u.id)) return back(res, '/numbers', `${u.username} ya tiene ${numberLimit(u.id)} número${numberLimit(u.id) === 1 ? '' : 's'}, su máximo.`, true);
+      owner = u.id;
+    } else if (number.owner_id !== null && number.owner_id !== req.user.id && full(req.user.id)) {
+      return back(res, '/numbers', `Los números de toda la cuenta cuentan en tu tope y ya tenés ${numberLimit(req.user.id)}.`, true);
+    }
+    db.prepare('UPDATE numbers SET owner_id = ? WHERE id = ?').run(owner, number.id);
+    back(res, '/numbers', owner === null ? `"${number.label}" ahora es de toda la cuenta.` : `"${number.label}" ahora es de un solo usuario.`);
+  });
+
+  // Mientras la cuenta está vencida no se vincula nada (los números quedan en pausa).
+  const accountActive = (user) => user.superadmin || !isExpired(db.prepare('SELECT expires_at FROM accounts WHERE id = ?').get(user.account_id));
+
+  app.get('/numbers/:id/link', requireLogin, async (req, res) => {
+    const number = getNumber(req.params.id, req.user);
+    if (!number) return res.status(404).render('error', { message: 'No existe ese número.' });
+    if (!accountActive(req.user)) return back(res, '/numbers', 'La cuenta está vencida: los números quedan en pausa hasta que se renueve.', true);
     await wa.startLink(number.id).catch((err) => console.error(err));
     res.render('link', { number });
   });
 
-  app.get('/numbers/:id/status', requireAdmin, (req, res) => {
-    const number = getNumber(req.params.id, req.user.account_id);
+  app.get('/numbers/:id/status', requireLogin, (req, res) => {
+    const number = getNumber(req.params.id, req.user);
     if (!number) return res.status(404).json({});
-    res.json({ ...wa.status(number.id), phone: getNumber(number.id, req.user.account_id).phone });
+    res.json({ ...wa.status(number.id), phone: getNumber(number.id, req.user).phone });
   });
 
-  app.post('/numbers/:id/logout', requireAdmin, async (req, res) => {
-    const number = getNumber(req.params.id, req.user.account_id);
+  app.post('/numbers/:id/logout', requireLogin, async (req, res) => {
+    const number = getNumber(req.params.id, req.user);
     if (number) await wa.logout(number.id);
     back(res, '/numbers', 'Se desvinculó el número. Sus canales y publicaciones quedan guardados.');
   });
 
-  app.post('/numbers/:id/delete', requireAdmin, async (req, res) => {
-    const number = getNumber(req.params.id, req.user.account_id);
+  app.post('/numbers/:id/delete', requireLogin, async (req, res) => {
+    const number = getNumber(req.params.id, req.user);
     if (number) {
       await wa.logout(number.id);
       db.prepare('DELETE FROM numbers WHERE id = ?').run(number.id);
@@ -695,8 +907,8 @@ export function createApp({ db, wa, config }) {
     back(res, '/numbers', 'Número borrado.');
   });
 
-  app.post('/numbers/:id/channels', requireAdmin, async (req, res) => {
-    const number = getNumber(req.params.id, req.user.account_id);
+  app.post('/numbers/:id/channels', requireLogin, async (req, res) => {
+    const number = getNumber(req.params.id, req.user);
     if (!number) return res.status(404).render('error', { message: 'No existe ese número.' });
     try {
       const ch = await wa.resolveChannel(number.id, req.body.link);
@@ -710,10 +922,9 @@ export function createApp({ db, wa, config }) {
     }
   });
 
-  app.post('/channels/:id/delete', requireAdmin, (req, res) => {
-    db.prepare('DELETE FROM channels WHERE id = ? AND number_id IN (SELECT id FROM numbers WHERE account_id = ?)').run(
-      Number(req.params.id), req.user.account_id
-    );
+  app.post('/channels/:id/delete', requireLogin, (req, res) => {
+    const ch = db.prepare('SELECT number_id FROM channels WHERE id = ?').get(Number(req.params.id));
+    if (ch && getNumber(ch.number_id, req.user)) db.prepare('DELETE FROM channels WHERE id = ?').run(Number(req.params.id));
     back(res, '/numbers', 'Canal quitado del panel (y sus publicaciones).');
   });
 
@@ -732,6 +943,11 @@ export function createApp({ db, wa, config }) {
 
   app.post('/users', requireAdmin, (req, res) => {
     const { username, password } = req.body;
+    // Solo el superadmin crea administradores. El admin de un cliente arma su
+    // equipo de contenidos: así nadie ve ni maneja a alguien de su mismo nivel.
+    if (req.body.role === 'admin' && !req.user.superadmin) {
+      return back(res, '/users', 'Solo el superadministrador puede crear administradores.', true);
+    }
     const role = req.body.role === 'admin' ? 'admin' : 'editor';
     if (!username || !password || password.length < 8) {
       return back(res, '/users', 'Completá todos los campos. La contraseña necesita al menos 8 caracteres.', true);
@@ -754,8 +970,9 @@ export function createApp({ db, wa, config }) {
   // Solo se tocan usuarios de la misma cuenta, y al superadministrador solo él mismo.
   app.param('userId', (req, res, next, id) => {
     if (!req.user) return next(); // requireAdmin lo manda a entrar
-    const target = db.prepare('SELECT id, superadmin FROM users WHERE id = ? AND account_id = ?').get(Number(id), req.user?.account_id);
-    if (!target || (target.superadmin && target.id !== req.user.id)) {
+    const target = db.prepare('SELECT id, role, superadmin FROM users WHERE id = ? AND account_id = ?').get(Number(id), req.user?.account_id);
+    // Nadie toca a alguien de su nivel o de arriba: a otro admin solo el superadmin.
+    if (!target || (target.superadmin && target.id !== req.user.id) || (target.role === 'admin' && target.id !== req.user.id && !req.user.superadmin)) {
       return res.status(404).render('error', { message: 'No se encontró el usuario.' });
     }
     next();
@@ -792,6 +1009,7 @@ export function createApp({ db, wa, config }) {
     const id = Number(req.params.userId);
     const role = req.body.role === 'admin' ? 'admin' : 'editor';
     if (id === req.user.id) return back(res, '/users', 'No podés cambiar tu propio rol.', true);
+    if (!req.user.superadmin) return back(res, '/users', 'Solo el superadministrador puede cambiar roles.', true);
     db.prepare('UPDATE users SET role = ? WHERE id = ?').run(role, id);
     back(res, '/users', role === 'admin' ? 'Ahora es administrador.' : 'Ahora es de contenidos.');
   });
@@ -823,11 +1041,12 @@ export function createApp({ db, wa, config }) {
     if (req.user.superadmin) return res.redirect('/clients');
     const acc = db.prepare('SELECT * FROM accounts WHERE id = ?').get(req.user.account_id);
     res.render('plan', {
+      storage: storageInfo(db, config.uploadsDir, req.user.account_id),
       account: acc,
       plan: planSummary(acc),
       seats: userSeats(db, acc.id),
       daysLeft: acc.expires_at === null ? null : daysUntil(acc.expires_at),
-      contact: getSetting(db, 'contact'),
+      contact: contactInfo(getSetting(db, 'contact')),
     });
   });
 
@@ -853,6 +1072,7 @@ export function createApp({ db, wa, config }) {
 
   // Plan base: el administrador del cliente más 2 usuarios. Cada extra se suma a mano.
   const DEFAULT_USER_LIMIT = 2;
+  const DEFAULT_NUMBERS_PER_USER = 2;
   const readLimit = (v) => {
     if (v === '' || v === null || v === undefined) return NaN;
     const n = Number(v);
@@ -896,6 +1116,7 @@ export function createApp({ db, wa, config }) {
       .map((c) => ({
         ...c,
         plan: planSummary(c),
+        storage: storageInfo(db, config.uploadsDir, c.id),
         expired: isExpired(c, now),
         daysLeft: c.expires_at === null ? null : daysUntil(c.expires_at),
         expiresInput: c.expires_at === null ? '' : toDateInput(c.expires_at),
@@ -908,41 +1129,25 @@ export function createApp({ db, wa, config }) {
       expired: clients.filter((c) => !c.own && c.expired).length,
       soon: active.filter((c) => c.daysLeft !== null && c.daysLeft <= 7).length,
     };
-    const plans = db.prepare('SELECT * FROM plans ORDER BY price, name').all();
-    res.render('clients', { clients, plans, billing, defaultExpiry: toDateInput(addDays(now, 30)), contact: getSetting(db, 'contact') });
+    res.render('clients', { clients, billing, defaultExpiry: toDateInput(addDays(now, 30)), contact: contactInfo(getSetting(db, 'contact')) });
   });
 
-  app.post('/plans', requireSuperadmin, (req, res) => {
-    const plan = readPlan(req.body);
-    const users = readLimit(req.body.users);
-    if (plan.error) return back(res, '/clients', plan.error, true);
-    if (!plan.name) return back(res, '/clients', 'Poné un nombre para el plan.', true);
-    if (Number.isNaN(users)) return back(res, '/clients', 'Los usuarios incluidos tienen que ser un número de 0 a 100.', true);
-    const id = Number(req.body.id);
-    if (id) {
-      db.prepare('UPDATE plans SET name = ?, price = ?, users = ?, extra_user_price = ? WHERE id = ?').run(plan.name, plan.price, users, plan.extraPrice, id);
-      return back(res, '/clients', `Plan "${plan.name}" guardado. Los clientes que ya lo tienen siguen con sus valores.`);
-    }
-    db.prepare('INSERT INTO plans (name, price, users, extra_user_price, created_at) VALUES (?, ?, ?, ?, ?)').run(plan.name, plan.price, users, plan.extraPrice, Date.now());
-    back(res, '/clients', `Plan "${plan.name}" creado.`);
-  });
-
-  app.post('/plans/:id/delete', requireSuperadmin, (req, res) => {
-    db.prepare('DELETE FROM plans WHERE id = ?').run(Number(req.params.id));
-    back(res, '/clients', 'Plan borrado. Los clientes que lo tenían no cambian.');
-  });
 
   // Cómo te contactan los clientes para renovar o sumar usuarios (lo ven en "Mi plan").
   app.post('/clients/contact', requireSuperadmin, (req, res) => {
-    setSetting(db, 'contact', String(req.body.contact || '').trim().slice(0, 300));
-    back(res, '/clients', 'Contacto guardado. Tus clientes lo ven en "Mi plan".');
+    const raw = String(req.body.contact || '').trim();
+    const handle = telegramHandle(raw);
+    if (raw && !handle) return back(res, '/clients', 'Poné tu usuario de Telegram, por ejemplo @tuusuario (de 5 a 32 letras, números o guion bajo).', true);
+    setSetting(db, 'contact', handle || '');
+    back(res, '/clients', handle ? `Contacto guardado: @${handle}. Tus clientes lo ven en "Mi plan".` : 'Contacto borrado.');
   });
 
   app.post('/clients', requireSuperadmin, (req, res) => {
     const name = String(req.body.name || '').trim();
     const username = String(req.body.username || '').trim().toLowerCase();
     const password = String(req.body.password || '');
-    const expires = endOfDay(req.body.expires_at);
+    // Sin fecha, la cuenta queda activa hasta que la desactives a mano.
+    const expires = String(req.body.expires_at || '').trim() ? endOfDay(req.body.expires_at) : null;
     if (!name || !username || password.length < 8) {
       return back(res, '/clients', 'Completá nombre, usuario y contraseña (mínimo 8 caracteres).', true);
     }
@@ -951,6 +1156,8 @@ export function createApp({ db, wa, config }) {
     if (Number.isNaN(limit)) return back(res, '/clients', 'La cantidad de usuarios tiene que ser un número de 0 a 100.', true);
     const plan = readPlan(req.body);
     if (plan.error) return back(res, '/clients', plan.error, true);
+    const perUser = readLimit(req.body.numbers_per_user ?? DEFAULT_NUMBERS_PER_USER);
+    if (Number.isNaN(perUser)) return back(res, '/clients', 'Los números por usuario tienen que ser un número de 0 a 100.', true);
     if (db.prepare('SELECT 1 FROM users WHERE username = ?').get(username)) {
       return back(res, '/clients', 'Ya existe un usuario con ese nombre de usuario.', true);
     }
@@ -958,13 +1165,15 @@ export function createApp({ db, wa, config }) {
     try {
       const acc = db
         .prepare(
-          `INSERT INTO accounts (name, expires_at, notes, user_limit, plan_name, plan_price, plan_users, extra_user_price, created_at)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`
+          `INSERT INTO accounts (name, expires_at, notes, user_limit, plan_name, plan_price, plan_users, extra_user_price, numbers_per_user, created_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
         )
-        .run(name, expires, String(req.body.notes || '').trim(), limit, plan.name, plan.price, limit, plan.extraPrice, Date.now()).lastInsertRowid;
+        .run(name, expires, String(req.body.notes || '').trim(), limit, plan.name, plan.price, limit, plan.extraPrice, perUser, Date.now()).lastInsertRowid;
       db.prepare("INSERT INTO users (username, name, password_hash, role, account_id, created_at) VALUES (?, ?, ?, 'admin', ?, ?)").run(
         username, username, hashPassword(password), acc, Date.now()
       );
+      const mb = Number(req.body.storage_mb);
+      if (Number.isInteger(mb) && mb >= 1 && mb <= 100000) db.prepare('UPDATE accounts SET storage_mb = ? WHERE id = ?').run(mb, acc);
       db.exec('COMMIT');
     } catch (err) {
       db.exec('ROLLBACK');
@@ -973,7 +1182,7 @@ export function createApp({ db, wa, config }) {
     back(res, '/clients', `Cliente "${name}" creado. Su administrador entra con el usuario ${username}.`);
   });
 
-  app.post('/clients/:id/expiry', requireSuperadmin, (req, res) => {
+  app.post('/clients/:id/expiry', requireSuperadmin, async (req, res) => {
     const client = getClient(req.params.id);
     if (!client) return res.status(404).render('error', { message: 'No existe ese cliente.' });
     if (client.own) return back(res, '/clients', 'Tu propia cuenta no vence.', true);
@@ -983,18 +1192,20 @@ export function createApp({ db, wa, config }) {
       expires = addDays(Math.max(client.expires_at ?? Date.now(), Date.now()), Number(req.body.add_days));
     } else if (req.body.action === 'block') {
       expires = Date.now() - 1;
-    } else if (req.body.action === 'never') {
+    } else if (req.body.action === 'never' || req.body.action === 'activate') {
       expires = null;
     } else {
       expires = endOfDay(req.body.expires_at);
       if (Number.isNaN(expires)) return back(res, '/clients', 'Elegí una fecha válida.', true);
     }
     db.prepare('UPDATE accounts SET expires_at = ? WHERE id = ?').run(expires, client.id);
+    // Pausa o reanuda sus números ya mismo, sin esperar al barrido de cada minuto.
+    await syncConnections(db, wa).catch((err) => console.error('sync', err));
     // Las sesiones abiertas se cierran solas en el próximo clic (ver loadUser).
     const msg =
-      expires === null ? `"${client.name}" ya no vence.`
-      : expires < Date.now() ? `"${client.name}" quedó bloqueado.`
-      : `"${client.name}" vence el ${dayFmt.format(new Date(expires))}.`;
+      expires === null ? `"${client.name}" está activa.`
+      : expires < Date.now() ? `"${client.name}" quedó desactivada: nadie de la cuenta entra y sus números quedan en pausa.`
+      : `"${client.name}" vence el ${fmtDay(expires)}.`;
     back(res, '/clients', msg);
   });
 
@@ -1017,15 +1228,21 @@ export function createApp({ db, wa, config }) {
     if (!client || !name) return back(res, '/clients', 'Poné un nombre.', true);
     db.prepare('UPDATE accounts SET name = ?, notes = ? WHERE id = ?').run(name, String(req.body.notes || '').trim(), client.id);
     if (!client.own) {
-      const plan = readPlan(req.body);
-      const included = readLimit(req.body.plan_users);
-      if (plan.error) return back(res, '/clients', plan.error, true);
-      if (Number.isNaN(included)) return back(res, '/clients', 'Los usuarios incluidos tienen que ser un número de 0 a 100.', true);
-      // Si suben los incluidos, el límite acompaña para no perder los extras ya pagos.
-      const limit = Math.max(client.user_limit ?? included, included);
-      db.prepare('UPDATE accounts SET plan_name = ?, plan_price = ?, extra_user_price = ?, plan_users = ?, user_limit = ? WHERE id = ?').run(
-        plan.name, plan.price, plan.extraPrice, included, limit, client.id
-      );
+      // Formulario simple: solo los límites. Los precios se arreglan por fuera.
+      const limit = req.body.user_limit === undefined ? client.user_limit : readLimit(req.body.user_limit);
+      const perUser = req.body.numbers_per_user === undefined ? client.numbers_per_user : readLimit(req.body.numbers_per_user);
+      if (Number.isNaN(limit) || Number.isNaN(perUser)) return back(res, '/clients', 'Los límites tienen que ser números de 0 a 100.', true);
+      db.prepare('UPDATE accounts SET user_limit = ?, numbers_per_user = ? WHERE id = ?').run(limit, perUser, client.id);
+      if (req.body.storage_mb !== undefined) {
+        const mb = Number(req.body.storage_mb);
+        if (!Number.isInteger(mb) || mb < 1 || mb > 100000) return back(res, '/clients', 'El espacio para imágenes tiene que ser un número de MB (por ejemplo 200).', true);
+        db.prepare('UPDATE accounts SET storage_mb = ? WHERE id = ?').run(mb, client.id);
+      }
+    } else if (req.body.numbers_per_user !== undefined) {
+      // En tu cuenta principal solo se ajusta el tope de números de tu equipo (vos no tenés).
+      const perUser = readLimit(req.body.numbers_per_user);
+      if (Number.isNaN(perUser)) return back(res, '/clients', 'Los límites tienen que ser números de 0 a 100.', true);
+      db.prepare('UPDATE accounts SET numbers_per_user = ? WHERE id = ?').run(perUser, client.id);
     }
     back(res, '/clients', 'Datos del cliente guardados.');
   });
