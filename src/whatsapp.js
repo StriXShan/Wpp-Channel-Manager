@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import pino from 'pino';
 import QRCode from 'qrcode';
-import makeWASocket, { Browsers, DisconnectReason, useMultiFileAuthState } from 'baileys';
+import makeWASocket, { Browsers, DisconnectReason, fetchLatestWaWebVersion, useMultiFileAuthState } from 'baileys';
 import { sendNewsletterImage, sendNewsletterPoll, sendNewsletterText } from './newsletter.js';
 
 const logger = pino({ level: process.env.WA_LOG_LEVEL || 'warn' });
@@ -71,7 +71,10 @@ export class WhatsAppManager {
     }
     this.entries.set(numberId, entry);
 
+    // WhatsApp rechaza (código 405) las versiones de WhatsApp Web viejas: se pide la actual en cada conexión.
+    const { version } = await fetchLatestWaWebVersion({}).catch(() => ({}));
     const sock = makeWASocket({
+      version,
       auth: state,
       logger,
       browser: Browsers.ubuntu('Chrome'),
@@ -98,6 +101,7 @@ export class WhatsAppManager {
       if (connection === 'close') {
         const code = lastDisconnect?.error?.output?.statusCode;
         entry.sock = null;
+        logger.warn({ numberId, code, data: lastDisconnect?.error?.data }, 'whatsapp connection closed');
         if (code === DisconnectReason.loggedOut) {
           entry.state = 'unlinked';
           entry.qr = null;
@@ -105,7 +109,8 @@ export class WhatsAppManager {
           fs.rmSync(dir, { recursive: true, force: true });
           return;
         }
-        const linked = this.hasSession(numberId) && state.creds.registered;
+        // creds.registered queda en false en las sesiones vinculadas por QR; creds.me existe una vez vinculado.
+        const linked = this.hasSession(numberId) && !!state.creds.me;
         const stillLinking = entry.linkUntil && Date.now() < entry.linkUntil;
         if (linked || stillLinking || code === DisconnectReason.restartRequired) {
           entry.state = 'connecting';
