@@ -109,13 +109,13 @@
     <p>En <b>Mis números</b> vinculás los números que van a ser tuyos (hasta el límite que te dé tu administrador). Solo vos los ves. Además podés publicar en los canales de los números que el administrador cargó para toda la cuenta.</p>
   <% } %>
   <ol class="steps">
-    <li>Entrá a <b><%= isAdmin ? 'Números y canales' : 'Mis números' %></b>, poné un nombre para reconocer el número (por ejemplo "Número 1") y tocá <b>Agregar y escanear QR</b>: aparece un código QR.</li>
-    <li>En el celular de ese número abrí WhatsApp y andá a <b>Dispositivos vinculados</b>. Tocá <b>Vincular un dispositivo</b> y escaneá el QR.</li>
+    <li>Entrá a <b><%= isAdmin ? 'Números y canales' : 'Mis números' %></b>, poné un nombre para reconocer el número (por ejemplo "Número 1") y tocá <b>Agregar y vincular</b>: aparece un código QR.</li>
+    <li>En el celular de ese número abrí WhatsApp y andá a <b>Dispositivos vinculados</b>. Tocá <b>Vincular un dispositivo</b> y escaneá el QR.<br><span class="muted">¿No podés escanear (por ejemplo, el celular está en otro lado)? Usá la pestaña <b>Con código</b>: escribís el número, el panel te da un código de 8 caracteres y en el celular, abajo de la cámara, tocás <b>Vincular con el número de teléfono</b> y lo escribís.</span></li>
     <li>Cuando diga <span class="badge">Conectado</span>, pegá el <b>link del canal</b> (lo sacás en WhatsApp desde el canal, con Compartir: <code>https://whatsapp.com/channel/…</code>) y tocá <b>Agregar canal</b>.</li>
   </ol>
   <div class="tip warn">⚠️ El número tiene que ser <b>administrador</b> del canal. Usá números dedicados a esto, no tu WhatsApp personal: WhatsApp no tiene una forma oficial de publicar en canales y puede bloquear un número que publique de forma rara.</div>
   <details><summary>Si el número aparece como desconectado</summary>
-    <p>Si en el celular se cerró la sesión del dispositivo vinculado, hay que tocar <b>Escanear QR</b> y escanearlo de nuevo. Mientras está desconectado, las publicaciones esperan 15 minutos y después quedan como "Falló" para que las reprogrames.</p></details>
+    <p>Si en el celular se cerró la sesión del dispositivo vinculado, hay que tocar <b>Vincular</b> y volver a vincularlo (con QR o con código). Mientras está desconectado, las publicaciones esperan 15 minutos y después quedan como "Falló" para que las reprogrames.</p></details>
 </section>
 
 <% if (isAdmin) { %>

@@ -279,3 +279,12 @@ details.hint p { margin: 4px 0 0; }
   .wd-num { font-size: 1.1rem; }
   .wd-count { align-self: center; padding: 1px 6px; }
 }
+.code-box { width: 300px; max-width: 100%; display: grid; gap: 10px; place-items: center; padding: 28px 16px; background: var(--bg); border-radius: 12px; border: 1px solid var(--line); text-align: center; }
+.pair-code { font: 700 2.3rem/1 ui-monospace, "SF Mono", Consolas, monospace; letter-spacing: .12em; color: var(--text); user-select: all; }
+.pair-form { max-width: 440px; }
+.phone-row { display: flex; gap: 8px; margin-top: 6px; }
+.phone-row input { flex: 1; }
+.code-steps { flex: 1; min-width: 260px; }
+.code-steps ol { padding-left: 20px; }
+.code-steps li { margin-bottom: 6px; }
+.small-hint { font-size: .88rem; }

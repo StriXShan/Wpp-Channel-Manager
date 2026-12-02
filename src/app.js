@@ -903,8 +903,23 @@ export function createApp({ db, wa, config }) {
     const number = getNumber(req.params.id, req.user);
     if (!number) return res.status(404).render('error', { message: 'No existe ese número.' });
     if (!accountActive(req.user)) return back(res, '/numbers', 'La cuenta está vencida: los números quedan en pausa hasta que se renueve.', true);
-    await wa.startLink(number.id).catch((err) => console.error(err));
-    res.render('link', { number });
+    // Dos formas: QR (la de siempre) o código de 8 caracteres que se escribe en el celular.
+    const mode = req.query.mode === 'code' ? 'code' : 'qr';
+    if (mode === 'qr') await wa.startLink(number.id).catch((err) => console.error(err));
+    const st = wa.status(number.id);
+    res.render('link', { number, mode, pairPhone: mode === 'code' && !req.query.new && st.state !== 'unlinked' ? st.pairPhone || null : null });
+  });
+
+  app.post('/numbers/:id/pair', requireLogin, async (req, res) => {
+    const number = getNumber(req.params.id, req.user);
+    if (!number) return res.status(404).render('error', { message: 'No existe ese número.' });
+    if (!accountActive(req.user)) return back(res, '/numbers', 'La cuenta está vencida: los números quedan en pausa hasta que se renueve.', true);
+    try {
+      await wa.startPairing(number.id, req.body.phone);
+    } catch (err) {
+      return back(res, `/numbers/${number.id}/link?mode=code`, err.message, true);
+    }
+    res.redirect(`/numbers/${number.id}/link?mode=code`);
   });
 
   app.get('/numbers/:id/status', requireLogin, (req, res) => {

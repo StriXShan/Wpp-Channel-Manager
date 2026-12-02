@@ -17,7 +17,7 @@
         <option value="me" <%= limit === null || mine < limit ? '' : 'disabled' %>>A mi nombre</option>
       </select>
     <% } %>
-    <button class="primary">Agregar y escanear QR</button>
+    <button class="primary">Agregar y vincular</button>
   </form>
   <% if (user.role === 'admin') { %>
     <details class="hint"><summary class="small">¿"Para toda la cuenta" o "A mi nombre"?</summary>
@@ -43,9 +43,9 @@
   <% if (n.status.error) { %><p class="error-text"><%= n.status.error %></p><% } %>
 
   <div class="actions">
-    <% if (n.status.state !== 'open') { %><a href="/numbers/<%= n.id %>/link">Escanear QR</a><% } %>
+    <% if (n.status.state !== 'open') { %><a href="/numbers/<%= n.id %>/link">Vincular</a><% } %>
     <% if (n.status.state === 'open' || n.status.state === 'connecting') { %>
-      <form method="post" action="/numbers/<%= n.id %>/logout" onsubmit="return confirm('¿Desvincular este número? Habrá que volver a escanear el QR.')"><button class="link">Desvincular</button></form>
+      <form method="post" action="/numbers/<%= n.id %>/logout" onsubmit="return confirm('¿Desvincular este número? Habrá que volver a vincularlo.')"><button class="link">Desvincular</button></form>
     <% } %>
     <% if (user.role === 'admin') { %>
       <details class="inline-details">

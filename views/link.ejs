@@ -3,6 +3,11 @@
   <h1>Vincular "<%= number.label %>"</h1>
   <a href="/numbers">Volver</a>
 </div>
+<div class="tabs">
+  <a href="/numbers/<%= number.id %>/link" class="<%= mode === 'qr' ? 'active' : '' %>">Con QR</a>
+  <a href="/numbers/<%= number.id %>/link?mode=code" class="<%= mode === 'code' ? 'active' : '' %>">Con código</a>
+</div>
+<% if (mode === 'qr') { %>
 <div class="card link-card">
   <div id="qr-box" class="qr-box"><span class="muted">Generando el QR…</span></div>
   <div>
@@ -12,11 +17,48 @@
       <li>Escaneá este código.</li>
     </ol>
     <p id="qr-status" class="muted">Esperando…</p>
+    <p class="small-hint">¿No podés escanear? <a href="/numbers/<%= number.id %>/link?mode=code">Vincular con un código</a></p>
   </div>
 </div>
+<% } else if (!pairPhone) { %>
+<div class="card">
+  <form method="post" action="/numbers/<%= number.id %>/pair" class="pair-form">
+    <p style="margin-top:0">Si no podés escanear el QR (por ejemplo, porque el celular del número está en otro lado), WhatsApp te deja vincularlo con un código.</p>
+    <label for="phone"><b>Número de este WhatsApp</b></label>
+    <div class="phone-row">
+      <input id="phone" name="phone" inputmode="tel" autocomplete="off" required placeholder="Ej: 54 9 11 2345 6789" value="<%= number.phone || '' %>">
+      <button class="primary">Pedir código</button>
+    </div>
+    <p class="muted small-hint">Con código de país y sin el 0 ni el 15. Argentina: 54 9 + característica + número.</p>
+  </form>
+</div>
+<% } else { %>
+<div class="card link-card">
+  <div id="code-box" class="code-box">
+    <span class="muted small-hint">Tu código</span>
+    <div id="pair-code" class="pair-code">…</div>
+    <span class="muted small-hint">para +<%= pairPhone %></span>
+  </div>
+  <div class="code-steps">
+    <ol>
+      <li>Abrí WhatsApp en el celular de este número.</li>
+      <li>Entrá a <b>Dispositivos vinculados</b> y tocá <b>Vincular un dispositivo</b>.</li>
+      <li>Abajo de la cámara tocá <b>Vincular con el número de teléfono</b>.</li>
+      <li>Escribí este código.</li>
+    </ol>
+    <p id="qr-status" class="muted">Pidiendo el código a WhatsApp…</p>
+    <form method="post" action="/numbers/<%= number.id %>/pair" id="again" class="small-hint">
+      <input type="hidden" name="phone" value="<%= pairPhone %>">
+      <button class="link">Pedir otro código</button> · <a href="/numbers/<%= number.id %>/link?mode=code&amp;new=1">Cambiar el número</a>
+    </form>
+  </div>
+</div>
+<% } %>
+<% if (mode === 'qr' || pairPhone) { %>
 <script>
   (function () {
-    const box = document.getElementById('qr-box');
+    const mode = '<%= mode %>';
+    const box = document.getElementById(mode === 'qr' ? 'qr-box' : 'code-box');
     const status = document.getElementById('qr-status');
     async function poll() {
       try {
@@ -28,15 +70,24 @@
           setTimeout(() => (location.href = '/numbers?ok=' + encodeURIComponent('Número vinculado.')), 1500);
           return;
         }
-        if (s.state === 'qr' && s.qr) {
+        if (mode === 'qr' && s.state === 'qr' && s.qr) {
           box.innerHTML = '<img alt="Código QR" src="' + s.qr + '">';
           status.textContent = 'El código se renueva solo cada tanto. Escanealo cuando quieras.';
+        } else if (mode === 'code' && s.state === 'code' && s.code) {
+          document.getElementById('pair-code').textContent = s.code;
+          status.textContent = 'Esperando que pongas el código en el celular… (vence en unos minutos)';
         } else if (s.state === 'unlinked') {
-          box.innerHTML = '';
-          status.innerHTML = (s.error || 'No se pudo vincular.') + ' <a href="">Generar otro QR</a>';
+          if (mode === 'qr') box.innerHTML = '';
+          else document.getElementById('pair-code').textContent = '—';
+          status.textContent = (s.error || 'No se pudo vincular.') + ' ';
+          if (mode === 'qr') {
+            const a = document.createElement('a');
+            a.href = ''; a.textContent = 'Generar otro QR';
+            status.appendChild(a);
+          }
           return;
         } else {
-          status.textContent = 'Conectando…';
+          status.textContent = mode === 'code' && !s.code ? 'Pidiendo el código a WhatsApp…' : 'Conectando…';
         }
       } catch (e) {
         status.textContent = 'Sin conexión con el servidor, reintentando…';
@@ -46,4 +97,5 @@
     poll();
   })();
 </script>
+<% } %>
 <%- include('partials/foot') %>
