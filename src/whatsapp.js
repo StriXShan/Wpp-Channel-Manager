@@ -41,7 +41,7 @@ export class WhatsAppManager {
   status(numberId) {
     const e = this.entries.get(numberId);
     if (!e) return { state: this.hasSession(numberId) ? 'connecting' : 'unlinked' };
-    return { state: e.state, qr: e.qr, error: e.error };
+    return { state: e.state, qr: e.qr, code: e.pairCode || null, pairPhone: e.pairPhone || null, error: e.error };
   }
 
   isConnected(numberId) {
@@ -52,11 +52,71 @@ export class WhatsAppManager {
   async startLink(numberId) {
     const e = this.entries.get(numberId);
     if (e?.state === 'paused') return;
-    if (e && (e.state === 'open' || e.state === 'qr' || e.state === 'connecting')) return;
+    if (e?.pairPhone && e.state !== 'open') {
+      // Estaba vinculando con código y ahora quiere el QR: se corta esa conexión.
+      const old = e.sock;
+      e.sock = null;
+      this.entries.delete(numberId);
+      if (old) try { old.end(undefined); } catch {}
+    } else if (e && (e.state === 'open' || e.state === 'qr' || e.state === 'connecting')) {
+      return;
+    }
+    this.dropUnfinished(numberId);
     await this.connect(numberId, { linking: true });
   }
 
-  async connect(numberId, { linking = false } = {}) {
+  /**
+   * Vincula con código en vez de QR: WhatsApp da un código de 8 caracteres que
+   * se escribe en el celular (Dispositivos vinculados > Vincular con el número
+   * de teléfono). Devuelve el número normalizado; el código llega por status().
+   */
+  async startPairing(numberId, rawPhone) {
+    const phone = normalizePhone(rawPhone);
+    if (!phone) throw new Error('Escribí el número completo, con código de país (por ejemplo 54 9 11 2345 6789).');
+    const e = this.entries.get(numberId);
+    if (e?.state === 'paused') throw new Error('El número está en pausa.');
+    if (e?.state === 'open') throw new Error('Este número ya está vinculado.');
+    // Siempre con una conexión nueva: si estaba esperando el QR, se corta.
+    if (e?.sock) {
+      const old = e.sock;
+      e.sock = null;
+      try { old.end(undefined); } catch {}
+    }
+    this.entries.delete(numberId);
+    this.dropUnfinished(numberId);
+    await this.connect(numberId, { linking: true, pairPhone: phone });
+    return phone;
+  }
+
+  async requestCode(entry, sock) {
+    entry.requested = true;
+    try {
+      const code = await sock.requestPairingCode(entry.pairPhone);
+      if (entry.sock !== sock) return;
+      entry.pairCode = formatPairCode(code);
+      entry.state = 'code';
+      entry.qr = null;
+    } catch (err) {
+      logger.error({ err }, 'pairing code failed');
+      if (entry.sock !== sock) return;
+      entry.sock = null; // su "conexión cerrada" se ignora: no reintenta solo
+      entry.state = 'unlinked';
+      entry.pairCode = null;
+      entry.error = 'WhatsApp no dio el código. Revisá el número y probá de nuevo.';
+      try { sock.end(undefined); } catch {}
+    }
+  }
+
+  /** Borra una sesión que quedó a medio vincular, para empezar limpio. */
+  dropUnfinished(numberId) {
+    const file = path.join(this.dirFor(numberId), 'creds.json');
+    try {
+      const creds = JSON.parse(fs.readFileSync(file, 'utf8'));
+      if (!isLinked(creds)) fs.rmSync(this.dirFor(numberId), { recursive: true, force: true });
+    } catch {}
+  }
+
+  async connect(numberId, { linking = false, pairPhone } = {}) {
     const dir = this.dirFor(numberId);
     fs.mkdirSync(dir, { recursive: true });
     const { state, saveCreds } = await useMultiFileAuthState(dir);
@@ -68,7 +128,10 @@ export class WhatsAppManager {
     if (linking) {
       entry.linkUntil = Date.now() + LINK_WINDOW_MS;
       entry.gotQr = false;
+      entry.pairPhone = pairPhone;
+      entry.pairCode = null;
     }
+    entry.requested = false; // cada conexión nueva pide su propio código
     this.entries.set(numberId, entry);
 
     // WhatsApp rechaza (código 405) las versiones de WhatsApp Web viejas: se pide la actual en cada conexión.
@@ -88,19 +151,27 @@ export class WhatsAppManager {
       if (entry.sock !== sock) return; // conexión vieja ya reemplazada
       if (qr) {
         entry.gotQr = true;
-        entry.state = 'qr';
-        entry.qr = await QRCode.toDataURL(qr, { margin: 1, width: 300 });
+        if (entry.pairPhone) {
+          // Vinculación con código: el QR no se muestra; la primera vez se pide el código.
+          if (!entry.requested) await this.requestCode(entry, sock);
+        } else {
+          entry.state = 'qr';
+          entry.qr = await QRCode.toDataURL(qr, { margin: 1, width: 300 });
+        }
       }
       if (connection === 'open') {
         entry.state = 'open';
         entry.qr = null;
         entry.linkUntil = null;
+        entry.pairPhone = undefined;
+        entry.pairCode = null;
         const phone = sock.user?.id?.split(':')[0]?.split('@')[0];
         if (phone) this.onPhone(numberId, phone);
       }
       if (connection === 'close') {
         const code = lastDisconnect?.error?.output?.statusCode;
         entry.sock = null;
+        entry.pairCode = null; // un código vale solo para la conexión que lo pidió
         logger.warn({ numberId, code, data: lastDisconnect?.error?.data }, 'whatsapp connection closed');
         if (code === DisconnectReason.loggedOut) {
           entry.state = 'unlinked';
@@ -109,8 +180,9 @@ export class WhatsAppManager {
           fs.rmSync(dir, { recursive: true, force: true });
           return;
         }
-        // creds.registered queda en false en las sesiones vinculadas por QR; creds.me existe una vez vinculado.
-        const linked = this.hasSession(numberId) && !!state.creds.me;
+        // creds.registered queda en false en las sesiones vinculadas por QR, y creds.me ya existe
+        // apenas se pide un código; creds.account solo aparece cuando la vinculación terminó.
+        const linked = this.hasSession(numberId) && isLinked(state.creds);
         const stillLinking = entry.linkUntil && Date.now() < entry.linkUntil;
         if (linked || stillLinking || code === DisconnectReason.restartRequired) {
           entry.state = 'connecting';
@@ -119,7 +191,10 @@ export class WhatsAppManager {
         } else {
           entry.state = 'unlinked';
           entry.qr = null;
-          entry.error = entry.gotQr
+          entry.pairCode = null;
+          entry.error = entry.pairPhone && entry.gotQr
+            ? 'No se puso el código a tiempo. Pedí otro.'
+            : entry.gotQr
             ? 'No se escaneó el QR a tiempo. Probá de nuevo.'
             : 'No se pudo conectar con WhatsApp. Revisá que el servidor tenga internet.';
         }
@@ -209,6 +284,23 @@ export class WhatsAppManager {
     if (step.kind === 'poll') return sendNewsletterPoll(sock, jid, step);
     throw new Error(`Paso desconocido: ${step.kind}`);
   }
+}
+
+/** La sesión terminó de vincularse (por QR o por código). */
+export function isLinked(creds) {
+  return !!creds?.account;
+}
+
+/** Deja solo los dígitos de un número con código de país (8 a 15 dígitos). */
+export function normalizePhone(raw) {
+  const digits = String(raw || '').replace(/\D/g, '').replace(/^00/, '');
+  return digits.length >= 8 && digits.length <= 15 ? digits : null;
+}
+
+/** "K7QM2XRB" → "K7QM-2XRB", como lo muestra WhatsApp. */
+export function formatPairCode(code) {
+  const c = String(code || '').toUpperCase();
+  return c.length === 8 ? `${c.slice(0, 4)}-${c.slice(4)}` : c;
 }
 
 export function parseChannelInvite(link) {
