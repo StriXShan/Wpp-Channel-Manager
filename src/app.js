@@ -17,6 +17,7 @@ import {
 } from './auth.js';
 import { getSetting, isExpired, planSummary, setSetting, userSeats } from './db.js';
 import { syncConnections } from './connections.js';
+import { MISSING_IMAGE_MSG, imageMissing } from './scheduler.js';
 import { DEFAULT_STORAGE_MB, FULL_MSG, fitsInStorage, storageInfo, storageLimit } from './storage.js';
 import { ensureThumb, makeThumb, removeThumb, stripImageMetadata } from './images.js';
 import { audit, backupCodesLeft, newBackupCodes, useBackupCode } from './audit.js';
@@ -425,6 +426,8 @@ export function createApp({ db, wa, config }) {
       .all(...v.args);
   };
 
+  const MISSING_IMAGE_FORM_MSG = MISSING_IMAGE_MSG.replace('desde Reprogramar', 'acá o elegí otra de la Biblioteca');
+
   // Solo se aceptan nombres de imagen generados por el panel y que existan en
   // la carpeta de subidas: el campo viene del formulario y no es confiable.
   const UPLOAD_NAME = /^\d+-[0-9a-f]{12}\.(jpg|png|webp)$/;
@@ -623,7 +626,12 @@ export function createApp({ db, wa, config }) {
          ${where.length ? 'WHERE ' + where.join(' AND ') : ''} ORDER BY ${order} LIMIT 300`
       )
       .all(...args)
-      .map((p) => ({ ...p, poll_values: p.poll_options ? JSON.parse(p.poll_options) : [] }));
+      .map((p) => ({
+        ...p,
+        poll_values: p.poll_options ? JSON.parse(p.poll_options) : [],
+        // Las imágenes no van al backup: si una programada perdió la suya, se avisa antes de la hora.
+        image_missing: ['scheduled', 'sending'].includes(p.status) && imageMissing(p, config.uploadsDir),
+      }));
 
     const failedCount = db
       .prepare(
@@ -632,11 +640,21 @@ export function createApp({ db, wa, config }) {
       )
       .get(req.user.account_id, ...(req.user.role === 'admin' ? [] : [req.user.id])).n;
 
+    // Programadas (de toda la vista, no solo las filtradas) cuya imagen ya no está en el servidor.
+    const missingImageCount = db
+      .prepare(
+        `SELECT p.image_path FROM posts p JOIN channels c ON c.id = p.channel_id JOIN numbers n ON n.id = c.number_id
+         WHERE p.status = 'scheduled' AND p.image_path IS NOT NULL AND n.account_id = ? ${req.user.role === 'admin' ? '' : 'AND p.created_by = ?'}`
+      )
+      .all(req.user.account_id, ...(req.user.role === 'admin' ? [] : [req.user.id]))
+      .filter((p) => imageMissing(p, config.uploadsDir)).length;
+
     res.render('posts', {
       view,
       q,
       posts,
       failedCount,
+      missingImageCount,
       channels: channelOptions(req.user),
       authors: req.user.role === 'admin' ? db.prepare('SELECT id, username FROM users WHERE account_id = ? ORDER BY username').all(req.user.account_id) : [],
       filters: { author: req.query.author || '', channel: req.query.channel || '' },
@@ -697,6 +715,13 @@ export function createApp({ db, wa, config }) {
       scheduled_at: Number.isNaN(when) ? null : when,
     };
 
+    // La imagen guardada ya no está en el servidor (las imágenes no van al backup): hay que volver a subirla.
+    // Se mira lo que se quería conservar (no lo que quedó), porque si el archivo falta keep_image se descarta.
+    const kept = b.keep_image ? String(b.keep_image) : existing?.image_path;
+    const lostImage =
+      (type === 'image' || type === 'poll') && !req.file && imagePath !== String(b.library_image || '') && !b.remove_image &&
+      UPLOAD_NAME.test(kept || '') && imageMissing({ image_path: kept }, config.uploadsDir);
+
     if (type === 'poll' && post.image_path) post.image_caption = String(b.image_caption || '').trim() || null;
 
     let error = null;
@@ -706,6 +731,7 @@ export function createApp({ db, wa, config }) {
       error = 'Ese horario ya pasó. Elegí uno nuevo o tocá "Publicar ahora".';
     }
     else if (type === 'text' && !text) error = 'Escribí el texto de la publicación.';
+    else if (lostImage) error = MISSING_IMAGE_FORM_MSG;
     else if (type === 'image' && !post.image_path) error = 'Subí una imagen (JPG, PNG o WEBP, hasta 10 MB).';
     else if (type === 'poll' && !text) error = 'Escribí la pregunta de la encuesta.';
     else if (type === 'poll' && (pollValues.length < 2 || pollValues.length > 12)) {
@@ -777,7 +803,8 @@ export function createApp({ db, wa, config }) {
     if (!post) return;
     if (!editable(post)) return back(res, '/posts?view=history', 'Esta publicación ya salió. Podés duplicarla.', true);
     post.poll_values = post.poll_options ? JSON.parse(post.poll_options) : ['', ''];
-    res.render('post-form', { library: libraryImages(req.user.account_id), post, channels: channelOptions(req.user), error: null, duplicated: false });
+    const error = imageMissing(post, config.uploadsDir) ? MISSING_IMAGE_FORM_MSG : null;
+    res.render('post-form', { library: libraryImages(req.user.account_id), post, channels: channelOptions(req.user), error, duplicated: false });
   });
 
   app.post('/posts/:id', requireLogin, upload.single('image'), cleanUpload, (req, res) => {

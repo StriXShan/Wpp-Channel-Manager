@@ -1,4 +1,14 @@
+import fs from 'node:fs';
 import path from 'node:path';
+
+/** Mensaje cuando la imagen de una publicación ya no está en el servidor (las imágenes no van al backup). */
+export const MISSING_IMAGE_MSG =
+  'Falta la imagen de esta publicación en el servidor (se borró o se perdió). Volvé a subirla desde Reprogramar.';
+
+/** true si la publicación lleva imagen y el archivo no está en la carpeta de subidas. */
+export function imageMissing(post, uploadsDir) {
+  return Boolean(post.image_path) && !fs.existsSync(path.join(uploadsDir, post.image_path));
+}
 
 /**
  * Arma los pasos de envío de una publicación. Casi siempre es uno solo; una
@@ -85,6 +95,11 @@ export class Scheduler {
   }
 
   async sendOne(post) {
+    // Sin la imagen no se manda nada (ni la encuesta sola): se marca fallida con un motivo claro.
+    if (imageMissing(post, this.uploadsDir)) {
+      this.fail(post.id, MISSING_IMAGE_MSG);
+      return;
+    }
     // Se marca como "enviando" antes de mandar para no publicar dos veces.
     const claimed = this.db
       .prepare("UPDATE posts SET status = 'sending', updated_at = ? WHERE id = ? AND status = 'scheduled'")

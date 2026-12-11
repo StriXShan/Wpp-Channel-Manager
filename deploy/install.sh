@@ -140,7 +140,9 @@ ufw --force enable >/dev/null
 say "Copia de seguridad diaria (se guardan las últimas 7 en /root/backups)"
 cat > /etc/cron.daily/wcm-backup <<'CRON'
 #!/bin/sh
-# Copia diaria de WCM: base de datos (copia consistente), sesión de WhatsApp, imágenes y /etc/wcm.env.
+# Copia diaria de WCM: base de datos (copia consistente), sesión de WhatsApp y /etc/wcm.env.
+# Las imágenes (uploads) NO van: pesan mucho y casi no cambian. Si se pierde una, el panel avisa
+# en Próximas y en la publicación que falla, para volver a subirla.
 # Se guardan las últimas 7 en /root/backups. Restaurar: tar -xzf ... -C /var/lib wcm; wcm.env va a /etc.
 set -e
 umask 077
@@ -149,7 +151,7 @@ TMP=$(mktemp -d)
 trap 'rm -rf "$TMP"' EXIT
 mkdir "$TMP/wcm"
 node --disable-warning=ExperimentalWarning -e 'const{DatabaseSync}=require("node:sqlite");new DatabaseSync(process.argv[1],{readOnly:true}).prepare("VACUUM INTO ?").run(process.argv[2])' /var/lib/wcm/app.db "$TMP/wcm/app.db"
-tar -cf "$TMP/b.tar" --exclude='wcm/app.db*' -C /var/lib wcm -C /etc wcm.env
+tar -cf "$TMP/b.tar" --exclude='wcm/app.db*' --exclude='wcm/uploads' -C /var/lib wcm -C /etc wcm.env
 tar -rf "$TMP/b.tar" -C "$TMP" wcm/app.db
 OUT=/root/backups/wcm-$(date +%F).tar.gz
 gzip -c "$TMP/b.tar" > "$OUT.tmp" && mv "$OUT.tmp" "$OUT"
