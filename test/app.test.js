@@ -119,3 +119,33 @@ test('revisión: imagen inventada, horario pasado y publicación ya enviada', as
   await req('POST', `/posts/${id}`, { body: { channel_id: '1', type: 'text', text: 'Hola canal', scheduled_at: '2030-01-01T10:00' }, cookie: admin });
   assert.equal(db.prepare('SELECT status FROM posts WHERE id = ?').get(id).status, 'sent');
 });
+
+test('imagen que ya no está en el servidor: aviso en Próximas y al editar', async () => {
+  const admin = (await req('POST', '/login', { body: { username: 'thiago', password: 'secreto123' } })).cookie;
+  const name = '1700000000000-abcdefabcdef.jpg'; // nunca se creó en disco: como si se hubiera perdido
+  const accountId = db.prepare("SELECT account_id FROM users WHERE username = 'thiago'").get().account_id;
+  db.prepare('INSERT INTO uploads (name, account_id, created_at) VALUES (?, ?, 0)').run(name, accountId);
+  const id = db
+    .prepare(
+      `INSERT INTO posts (channel_id, type, text, image_path, scheduled_at, status, created_by, created_at, updated_at)
+       VALUES (1, 'image', 'Foto', ?, ?, 'scheduled', (SELECT id FROM users WHERE username = 'thiago'), 0, 0)`
+    )
+    .run(name, new Date('2030-01-05T10:00').getTime()).lastInsertRowid;
+
+  const list = await req('GET', '/posts', { cookie: admin });
+  assert.match(list.text, /1 publicación programada no tiene la imagen/);
+  assert.match(list.text, /Falta la imagen en el servidor/);
+
+  const edit = await req('GET', `/posts/${id}/edit`, { cookie: admin });
+  assert.match(edit.text, /Falta la imagen de esta publicación/);
+
+  // Guardar sin subir otra no la deja programada con la imagen perdida.
+  const save = await req('POST', `/posts/${id}`, { body: { channel_id: '1', type: 'image', text: 'Foto', keep_image: name, scheduled_at: '2030-01-05T10:00' }, cookie: admin });
+  assert.equal(save.res.status, 400);
+  assert.match(save.text, /Falta la imagen/);
+
+  // Con la imagen de vuelta en el servidor, el aviso desaparece.
+  fs.writeFileSync(path.join(tmp, name), 'img');
+  assert.doesNotMatch((await req('GET', '/posts', { cookie: admin })).text, /no tiene la imagen|Falta la imagen/);
+  db.prepare('DELETE FROM posts WHERE id = ?').run(id);
+});

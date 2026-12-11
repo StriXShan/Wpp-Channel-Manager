@@ -1,5 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { openDb } from '../src/db.js';
 import { Scheduler, buildMessages } from '../src/scheduler.js';
@@ -17,7 +19,9 @@ function setup({ connected = true, failSend = false } = {}) {
     },
   };
   let now = 1_000_000;
-  const scheduler = new Scheduler({ db, wa, uploadsDir: '/up', gapMs: 0, now: () => now });
+  const uploadsDir = fs.mkdtempSync(path.join(os.tmpdir(), 'wcm-up-'));
+  fs.writeFileSync(path.join(uploadsDir, 'x.jpg'), 'img');
+  const scheduler = new Scheduler({ db, wa, uploadsDir, gapMs: 0, now: () => now });
   const addPost = (fields) =>
     db
       .prepare(
@@ -26,7 +30,7 @@ function setup({ connected = true, failSend = false } = {}) {
       )
       .run(fields.type || 'text', fields.text || 'hola', fields.image_path || null, fields.poll_options || null, fields.poll_multi || 0, fields.at).lastInsertRowid;
   const status = (id) => db.prepare('SELECT status, error FROM posts WHERE id = ?').get(id);
-  return { db, sent, scheduler, addPost, status, setNow: (v) => (now = v) };
+  return { db, sent, scheduler, uploadsDir, addPost, status, setNow: (v) => (now = v) };
 }
 
 test('publica solo lo que ya venció, en orden', async () => {
@@ -99,4 +103,20 @@ test('si falla la encuesta después de la imagen, lo avisa', async () => {
   assert.equal(calls, 2);
   assert.equal(t.status(id).status, 'failed');
   assert.match(t.status(id).error, /No se pudo publicar la encuesta: rechazado\. Ya se había publicado la imagen/);
+});
+
+test('si falta la imagen no manda nada y avisa que hay que volver a subirla', async () => {
+  const t = setup();
+  const failed = [];
+  t.scheduler.onFail = (id, msg) => failed.push({ id, msg });
+  const img = t.addPost({ type: 'image', image_path: 'borrada.jpg', at: 1 });
+  const poll = t.addPost({ type: 'poll', text: '¿Cuál?', image_path: 'borrada.jpg', poll_options: '["A","B"]', at: 2 });
+  const ok = t.addPost({ type: 'image', image_path: 'x.jpg', at: 3 });
+  await t.scheduler.tick();
+  assert.equal(t.status(img).status, 'failed');
+  assert.match(t.status(img).error, /Falta la imagen.*Volvé a subirla/);
+  assert.equal(t.status(poll).status, 'failed', 'tampoco sale la encuesta sola');
+  assert.deepEqual(failed.map((f) => f.id), [img, poll]);
+  assert.equal(t.status(ok).status, 'sent');
+  assert.equal(t.sent.length, 1);
 });
