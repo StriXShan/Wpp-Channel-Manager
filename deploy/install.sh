@@ -61,6 +61,9 @@ rm -rf "$TMP"
 cd "$APP"
 npm ci --omit=dev --no-audit --no-fund
 chown -R root:root "$APP"
+# rsync -a copia los permisos de la carpeta temporal (mktemp -d = 700) y el servicio, que corre
+# como wcm, no puede entrar a la app. Se deja legible para todos y escribible solo por root.
+chmod -R u=rwX,go=rX "$APP"
 chown -R wcm:wcm "$DATA"
 chmod 700 "$DATA"
 
