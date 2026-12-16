@@ -20,7 +20,7 @@ const scheduler = new Scheduler({
   onFail: (postId, reason) => notifyFailure(db, postId, reason),
 });
 
-const app = createApp({ db, wa, config });
+const app = createApp({ db, wa, config, onPostsChanged: () => scheduler.poke() });
 app.listen(config.port, config.host, () => {
   console.log(`Panel en http://localhost:${config.port} (zona horaria ${config.timezone})`);
   const noUsers = db.prepare('SELECT COUNT(*) AS n FROM users').get().n === 0;

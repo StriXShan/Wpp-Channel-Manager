@@ -29,6 +29,10 @@ apt-get update -q
 apt-get upgrade -yq
 apt-get install -yq curl unzip rsync nginx certbot python3-certbot-nginx ufw unattended-upgrades
 
+# Las publicaciones salen según el reloj del servidor: se lo mantiene en hora
+# por internet (NTP) para que no se atrase ni se adelante.
+timedatectl set-ntp true || true
+
 # Con 2 GB de RAM, npm install y sharp pueden quedarse sin memoria: se suma
 # un archivo de intercambio (swap) de 2 GB si el servidor casi no tiene.
 SWAP_MB=$(free -m | awk '/^Swap:/ {print $2}')

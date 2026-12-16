@@ -42,7 +42,7 @@ const NUMBER_STATES = {
   unlinked: 'Sin vincular',
 };
 
-export function createApp({ db, wa, config }) {
+export function createApp({ db, wa, config, onPostsChanged = () => {} }) {
   const app = express();
   fs.mkdirSync(config.uploadsDir, { recursive: true });
 
@@ -784,6 +784,7 @@ export function createApp({ db, wa, config }) {
       `INSERT INTO posts (channel_id, type, text, image_path, image_caption, poll_options, poll_multi, poll_correct, scheduled_at, status, created_by, created_at, updated_at)
        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'scheduled', ?, ?, ?)`
     ).run(post.channel_id, post.type, post.text, post.image_path, post.image_caption, post.poll_options, post.poll_multi, post.poll_correct, post.scheduled_at, req.user.id, now, now);
+    onPostsChanged();
     back(res, '/posts', publishNow(req.body) ? 'Publicación enviada a la cola. Sale en unos segundos.' : 'Publicación programada.');
   });
 
@@ -819,6 +820,7 @@ export function createApp({ db, wa, config }) {
        scheduled_at = ?, status = 'scheduled', error = NULL, updated_at = ? WHERE id = ? AND status IN ('scheduled', 'failed', 'cancelled')`
     ).run(post.channel_id, post.type, post.text, post.image_path, post.image_caption, post.poll_options, post.poll_multi, post.poll_correct, post.scheduled_at, Date.now(), existing.id);
     if (r.changes === 0) return back(res, '/posts', 'No se guardó: la publicación se empezó a enviar recién.', true);
+    onPostsChanged();
     back(res, '/posts', 'Cambios guardados.');
   });
 
