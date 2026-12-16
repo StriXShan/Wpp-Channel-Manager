@@ -120,3 +120,42 @@ test('si falta la imagen no manda nada y avisa que hay que volver a subirla', as
   assert.equal(t.status(ok).status, 'sent');
   assert.equal(t.sent.length, 1);
 });
+
+test('se despierta justo en el horario de la próxima publicación', () => {
+  const t = setup();
+  t.scheduler.intervalMs = 20000;
+  assert.equal(t.scheduler.nextDelay(), 20000, 'sin pendientes, revisa cada intervalo');
+  t.addPost({ at: 1_000_000 + 7000 });
+  assert.equal(t.scheduler.nextDelay(), 7005);
+  t.addPost({ at: 1_000_000 + 3000 });
+  assert.equal(t.scheduler.nextDelay(), 3005, 'toma la más próxima');
+});
+
+test('nunca espera más que el intervalo ni reintenta sin pausa las vencidas', () => {
+  const t = setup({ connected: false });
+  t.scheduler.intervalMs = 20000;
+  t.addPost({ at: 1_000_000 + 5 * 60000 });
+  assert.equal(t.scheduler.nextDelay(), 20000, 'tope: el intervalo');
+  t.addPost({ at: 900_000 }); // vencida pero sin poder salir (desconectado)
+  assert.equal(t.scheduler.nextDelay(), 20000, 'no queda en un bucle sin pausa');
+});
+
+test('una publicación cargada para dentro de unos segundos sale a horario, sin esperar la revisión', async () => {
+  const db = openDb(':memory:');
+  db.prepare("INSERT INTO numbers (id, label, created_at) VALUES (1, 'N1', 0)").run();
+  db.prepare("INSERT INTO channels (id, number_id, jid, name, created_at) VALUES (1, 1, '123@newsletter', 'Canal', 0)").run();
+  const sentAt = [];
+  const wa = { isConnected: () => true, publish: async () => sentAt.push(Date.now()) };
+  const scheduler = new Scheduler({ db, wa, uploadsDir: os.tmpdir(), gapMs: 0, log: () => {} });
+  scheduler.start(60000); // la revisión de seguridad tardaría un minuto
+  await new Promise((r) => setTimeout(r, 20));
+  const at = Date.now() + 150;
+  db.prepare(
+    "INSERT INTO posts (channel_id, type, text, scheduled_at, status, created_at, updated_at) VALUES (1, 'text', 'hola', ?, 'scheduled', 0, 0)"
+  ).run(at);
+  scheduler.poke();
+  await new Promise((r) => setTimeout(r, 400));
+  scheduler.stop();
+  assert.equal(sentAt.length, 1);
+  assert.ok(sentAt[0] >= at && sentAt[0] - at < 200, `salió ${sentAt[0] - at} ms después`);
+});

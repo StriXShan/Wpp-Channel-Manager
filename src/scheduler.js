@@ -36,22 +36,70 @@ export function buildMessages(post, uploadsDir) {
 }
 
 /**
- * Revisa cada tantos segundos si hay publicaciones cuyo horario ya llegó y las
- * envía de a una, con una pausa entre envíos para no parecer un bot.
+ * Se despierta justo en el horario de la próxima publicación (y además cada
+ * tantos segundos como red de seguridad), envía las que ya vencieron de a una,
+ * con una pausa entre envíos para no parecer un bot.
  */
 export class Scheduler {
-  constructor({ db, wa, uploadsDir, maxDelayMinutes = 15, gapMs = 4000, now = () => Date.now(), onFail = null }) {
-    Object.assign(this, { db, wa, uploadsDir, maxDelayMinutes, gapMs, now, onFail });
+  constructor({ db, wa, uploadsDir, maxDelayMinutes = 15, gapMs = 4000, now = () => Date.now(), onFail = null, log = console.log }) {
+    Object.assign(this, { db, wa, uploadsDir, maxDelayMinutes, gapMs, now, onFail, log });
     this.running = false;
+    this.timer = null;
+    this.intervalMs = 20000;
   }
 
-  start(intervalMs) {
-    this.timer = setInterval(() => this.tick().catch((err) => console.error('scheduler', err)), intervalMs);
-    this.tick().catch((err) => console.error('scheduler', err));
+  /** Arranca el ciclo. `intervalMs` es lo máximo que pasa entre dos revisiones. */
+  start(intervalMs = this.intervalMs) {
+    this.intervalMs = intervalMs;
+    this.stopped = false;
+    this.run();
   }
 
   stop() {
-    clearInterval(this.timer);
+    this.stopped = true;
+    clearTimeout(this.timer);
+  }
+
+  async run() {
+    clearTimeout(this.timer);
+    this.timer = null;
+    try {
+      await this.tick();
+    } catch (err) {
+      console.error('scheduler', err);
+    }
+    this.arm();
+  }
+
+  /** Programa la próxima revisión para el horario de la próxima publicación. */
+  arm() {
+    if (this.stopped) return;
+    clearTimeout(this.timer);
+    this.timer = setTimeout(() => this.run(), this.nextDelay());
+  }
+
+  /**
+   * Avisa que se creó o cambió una publicación: recalcula cuándo despertarse,
+   * así una que vence antes de la próxima revisión sale a horario.
+   */
+  poke() {
+    if (this.stopped || this.timer === null) return; // está enviando: al terminar se recalcula
+    this.arm();
+  }
+
+  /**
+   * Milisegundos hasta la próxima revisión: lo que falta para la próxima
+   * publicación pendiente, con `intervalMs` como máximo. Las ya vencidas que no
+   * pudieron salir (número desconectado) se reintentan cada `intervalMs`.
+   */
+  nextDelay() {
+    const now = this.now();
+    const next = this.db
+      .prepare("SELECT MIN(scheduled_at) AS t FROM posts WHERE status = 'scheduled' AND scheduled_at > ?")
+      .get(now).t;
+    if (next === null || next === undefined) return this.intervalMs;
+    // +5 ms para no despertarse un pelito antes del horario.
+    return Math.max(0, Math.min(this.intervalMs, next - now + 5));
   }
 
   duePosts() {
@@ -118,9 +166,11 @@ export class Scheduler {
         }
         done.push(step.label);
       }
+      const sentAt = this.now();
       this.db
         .prepare("UPDATE posts SET status = 'sent', sent_at = ?, error = NULL, updated_at = ? WHERE id = ?")
-        .run(this.now(), this.now(), post.id);
+        .run(sentAt, sentAt, post.id);
+      this.log(`Publicación ${post.id} enviada ${Math.round((sentAt - post.scheduled_at) / 1000)} s después del horario`);
     } catch (err) {
       const partial = done.length ? ` Ya se había publicado ${done.join(' y ')}: revisá el canal antes de reintentar.` : '';
       this.fail(post.id, `No se pudo publicar ${err.step || ''}: ${err.message}.${partial}`.replace(/\s+:/, ':'));
